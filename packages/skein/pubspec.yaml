@@ -1,0 +1,20 @@
+name: skein
+description: >-
+  A small, modular, secure-by-default backend framework for Dart with
+  compile-time modules, explicit routing, and zero reflection.
+version: 0.0.1-dev.1
+repository: https://github.com/skein-framework/skein/tree/main/packages/skein
+issue_tracker: https://github.com/skein-framework/skein/issues
+topics:
+  - backend
+  - http
+  - server
+  - framework
+  - modular
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0
