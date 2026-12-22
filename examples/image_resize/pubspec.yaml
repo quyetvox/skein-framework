@@ -1,0 +1,17 @@
+name: image_resize_example
+description: Example Skein service using Core Worker offload and Rust-backed skein_image.
+publish_to: none
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+  skein_image:
+    path: ../../packages/hybrid/skein_image
+
+dev_dependencies:
+  skein_testing:
+    path: ../../packages/testing/skein_testing
+  test: ^1.25.0

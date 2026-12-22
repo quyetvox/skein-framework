@@ -1,0 +1,14 @@
+name: hello_api
+description: Minimal Skein Hello API example (Phase 0).
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0

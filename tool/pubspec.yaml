@@ -1,0 +1,10 @@
+name: skein_tool
+description: Workspace benchmark and tooling scripts.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../packages/core/skein

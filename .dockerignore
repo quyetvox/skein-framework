@@ -1,0 +1,17 @@
+.git
+.github
+.gitignore
+.dart_tool
+.env
+.env.*
+!.env.example
+build
+coverage
+*.log
+*.tmp
+.DS_Store
+README.md
+docs
+website
+tests
+test

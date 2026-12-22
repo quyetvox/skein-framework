@@ -1,0 +1,58 @@
+name: full_stack_demo
+description: End-to-end Skein example integrating every plugin and library with real SQLite + LocalDisk adapters and full API tests.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+  skein_auth:
+    path: ../../packages/plugins/skein_auth
+  skein_cache:
+    path: ../../packages/plugins/skein_cache
+  skein_graphql:
+    path: ../../packages/plugins/skein_graphql
+  skein_idempotency:
+    path: ../../packages/plugins/skein_idempotency
+  skein_jobs:
+    path: ../../packages/plugins/skein_jobs
+  skein_mail:
+    path: ../../packages/plugins/skein_mail
+  skein_metrics:
+    path: ../../packages/plugins/skein_metrics
+  skein_mongo:
+    path: ../../packages/plugins/skein_mongo
+  skein_mysql:
+    path: ../../packages/plugins/skein_mysql
+  skein_openapi:
+    path: ../../packages/plugins/skein_openapi
+  skein_postgres:
+    path: ../../packages/plugins/skein_postgres
+  skein_query_builder:
+    path: ../../packages/libs/skein_query_builder
+  skein_rate_limit:
+    path: ../../packages/plugins/skein_rate_limit
+  skein_scheduler:
+    path: ../../packages/plugins/skein_scheduler
+  skein_sqlite:
+    path: ../../packages/plugins/skein_sqlite
+  skein_sse:
+    path: ../../packages/plugins/skein_sse
+  skein_storage:
+    path: ../../packages/plugins/skein_storage
+  skein_validate:
+    path: ../../packages/libs/skein_validate
+  skein_vector:
+    path: ../../packages/plugins/skein_vector
+  skein_webhook:
+    path: ../../packages/libs/skein_webhook
+  skein_ws:
+    path: ../../packages/plugins/skein_ws
+
+dev_dependencies:
+  lints: ^4.0.0
+  skein_testing:
+    path: ../../packages/testing/skein_testing
+  test: ^1.25.0

@@ -1,0 +1,17 @@
+name: skein_idempotency
+description: "[Plugin] Idempotency-Key middleware and port-based store preventing duplicate writes and supporting safe retries in Skein."
+version: 0.0.1-dev.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  skein_testing:
+    path: ../../testing/skein_testing
+  test: ^1.25.0

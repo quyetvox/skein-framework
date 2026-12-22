@@ -1,0 +1,12 @@
+name: skein_benchmark_server
+description: Skein AOT server for cross-framework benchmarks.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../../packages/core/skein
+  skein_hash:
+    path: ../../../packages/hybrid/skein_hash

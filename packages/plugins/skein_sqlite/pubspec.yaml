@@ -1,0 +1,19 @@
+name: skein_sqlite
+description: "[Plugin] SQLite integration with skein_query_builder (SqlDialect.sqlite), explicit transactions, and a real Sqlite3CliDriver adapter for Skein."
+version: 0.0.1-dev.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../core/skein
+  skein_query_builder:
+    path: ../../libs/skein_query_builder
+
+dev_dependencies:
+  lints: ^4.0.0
+  skein_testing:
+    path: ../../testing/skein_testing
+  test: ^1.25.0

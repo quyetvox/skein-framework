@@ -1,0 +1,16 @@
+name: postgres_crud
+description: Phase 2b PostgreSQL vertical slice CRUD API example.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+  skein_postgres:
+    path: ../../packages/plugins/skein_postgres
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0

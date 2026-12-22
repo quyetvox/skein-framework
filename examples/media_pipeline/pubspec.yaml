@@ -1,0 +1,19 @@
+name: media_pipeline_example
+description: Multi-plugin Skein example running skein_image and skein_hash on the shared Core Worker pool.
+publish_to: none
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+  skein_hash:
+    path: ../../packages/hybrid/skein_hash
+  skein_image:
+    path: ../../packages/hybrid/skein_image
+
+dev_dependencies:
+  skein_testing:
+    path: ../../packages/testing/skein_testing
+  test: ^1.25.0

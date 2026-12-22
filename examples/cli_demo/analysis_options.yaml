@@ -1,0 +1,7 @@
+include: package:lints/recommended.yaml
+
+linter:
+  rules:
+    file_names: false
+    prefer_final_locals: true
+    prefer_single_quotes: true

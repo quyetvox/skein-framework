@@ -1,0 +1,14 @@
+name: in_memory_crud
+description: Phase 1 in-memory CRUD API example demonstrating Skein HTTP Core.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0

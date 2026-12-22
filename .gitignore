@@ -3,14 +3,22 @@
 .packages
 build/
 pubspec.lock
+.github/
 
 # IDEs
 .idea/
 .vscode/
 *.iml
+docs/
 
 # macOS
 .DS_Store
 
 # Coverage
 coverage/
+
+# Rust / Cargo
+target/
+
+# Documentation website (separate repository)
+/website/

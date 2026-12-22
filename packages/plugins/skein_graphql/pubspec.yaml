@@ -1,0 +1,17 @@
+name: skein_graphql
+description: "[Plugin] Port-based GraphQL HTTP endpoint with query length/depth/complexity limits, introspection toggle, and error masking for Skein."
+version: 0.0.1-dev.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  skein_testing:
+    path: ../../testing/skein_testing
+  test: ^1.25.0

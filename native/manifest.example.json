@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "plugins": {
+    "skein_image": {
+      "version": "0.1.0",
+      "abi": 1,
+      "files": {
+        "linux-x64/libskein_image.so": {
+          "url": "https://example.com/releases/skein_image/0.1.0/libskein_image.so",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "macos-arm64/libskein_image.dylib": {
+          "url": "https://example.com/releases/skein_image/0.1.0/libskein_image.dylib",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    }
+  }
+}

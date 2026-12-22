@@ -1,0 +1,159 @@
+{
+  "meta": {
+    "timestamp": "2026-12-22T07:57:16Z",
+    "system": "Darwin",
+    "release": "25.6.0",
+    "machine": "arm64",
+    "cpuCount": 8,
+    "tasksetActive": false,
+    "runs": 1,
+    "test1RampSec": 2,
+    "test1SteadySec": 3,
+    "test1Concurrency": 32,
+    "test2DurationSec": 4,
+    "test2HashConcurrency": 4,
+    "probeIntervalMs": 15
+  },
+  "test1": [
+    {
+      "id": "skein",
+      "label": "Skein (Dart AOT, workers=0)",
+      "runtime": "Dart AOT",
+      "binaryMib": 4.9,
+      "coldStartMs": 874.87,
+      "idleRssMib": 15.61,
+      "peakRssMib": 25.02,
+      "rampRps": 9590.5,
+      "steadyRps": 10227.3,
+      "steadyP50Ms": 2.65,
+      "steadyP95Ms": 7.24,
+      "steadyP99Ms": 10.0,
+      "errors": 0,
+      "runs": [
+        {
+          "ramp": {
+            "rps": 9590.5,
+            "requests": 19181,
+            "errors": 0,
+            "p50Ms": 2.752,
+            "p95Ms": 7.837,
+            "p99Ms": 11.477
+          },
+          "steady": {
+            "rps": 10227.3,
+            "requests": 30682,
+            "errors": 0,
+            "p50Ms": 2.646,
+            "p95Ms": 7.238,
+            "p99Ms": 10.0
+          },
+          "peakRssMib": 25.02,
+          "perSecond": [
+            {
+              "sec": 0,
+              "rps": 9435,
+              "errors": 0,
+              "p50Ms": 2.776,
+              "p95Ms": 7.886,
+              "p99Ms": 11.698
+            },
+            {
+              "sec": 1,
+              "rps": 9746,
+              "errors": 0,
+              "p50Ms": 2.733,
+              "p95Ms": 7.779,
+              "p99Ms": 11.29
+            },
+            {
+              "sec": 2,
+              "rps": 10181,
+              "errors": 0,
+              "p50Ms": 2.675,
+              "p95Ms": 7.275,
+              "p99Ms": 10.281
+            },
+            {
+              "sec": 3,
+              "rps": 10305,
+              "errors": 0,
+              "p50Ms": 2.63,
+              "p95Ms": 7.165,
+              "p99Ms": 9.884
+            },
+            {
+              "sec": 4,
+              "rps": 10196,
+              "errors": 0,
+              "p50Ms": 2.63,
+              "p95Ms": 7.273,
+              "p99Ms": 10.099
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "test2": [
+    {
+      "id": "skein",
+      "label": "Skein (Dart AOT, workers=0)",
+      "runtime": "Dart AOT",
+      "hashRps": 21.25,
+      "hashP50Ms": 192.75,
+      "hashP95Ms": 213.78,
+      "healthzP50Ms": 338.59,
+      "healthzP95Ms": 358.56,
+      "healthzP99Ms": 358.56,
+      "healthzMaxMs": 358.56,
+      "peakRssMib": 19.97,
+      "errors": 0,
+      "runs": [
+        {
+          "hashRps": 21.25,
+          "hashRequests": 85,
+          "hashErrors": 0,
+          "hashP50Ms": 192.755,
+          "hashP95Ms": 213.783,
+          "healthzCount": 14,
+          "healthzErrors": 0,
+          "healthzP50Ms": 338.592,
+          "healthzP95Ms": 358.556,
+          "healthzP99Ms": 358.556,
+          "healthzMaxMs": 358.556,
+          "peakRssMib": 19.97
+        }
+      ]
+    },
+    {
+      "id": "skein-workers2",
+      "label": "Skein (Dart AOT, workers=2)",
+      "runtime": "Dart AOT",
+      "hashRps": 39.5,
+      "hashP50Ms": 97.97,
+      "hashP95Ms": 130.68,
+      "healthzP50Ms": 0.65,
+      "healthzP95Ms": 1.79,
+      "healthzP99Ms": 8.65,
+      "healthzMaxMs": 34.08,
+      "peakRssMib": 26.48,
+      "errors": 0,
+      "runs": [
+        {
+          "hashRps": 39.5,
+          "hashRequests": 158,
+          "hashErrors": 0,
+          "hashP50Ms": 97.975,
+          "hashP95Ms": 130.684,
+          "healthzCount": 229,
+          "healthzErrors": 0,
+          "healthzP50Ms": 0.645,
+          "healthzP95Ms": 1.79,
+          "healthzP99Ms": 8.655,
+          "healthzMaxMs": 34.076,
+          "peakRssMib": 26.48
+        }
+      ]
+    }
+  ]
+}

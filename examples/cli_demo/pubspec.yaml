@@ -1,0 +1,19 @@
+name: cli_demo
+description: A Skein backend service.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../packages/core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  skein_cli:
+    path: ../../packages/libs/skein_cli
+  skein_testing:
+    path: ../../packages/testing/skein_testing
+  test: ^1.25.0

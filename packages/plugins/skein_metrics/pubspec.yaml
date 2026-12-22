@@ -1,0 +1,15 @@
+name: skein_metrics
+description: "[Plugin] Lightweight Prometheus text-exposition metrics for Skein with bounded label cardinality."
+version: 0.0.1-dev.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  skein:
+    path: ../../core/skein
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0
