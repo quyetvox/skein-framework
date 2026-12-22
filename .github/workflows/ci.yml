@@ -34,7 +34,9 @@ jobs:
       - name: Check Rust licenses & security advisories (cargo-deny)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --manifest-path packages/hybrid/skein_image/native/Cargo.toml --config packages/hybrid/skein_image/native/deny.toml check
+          command: check
+          manifest-path: packages/hybrid/skein_image/native/Cargo.toml
+          command-arguments: --config packages/hybrid/skein_image/native/deny.toml
 
   verify:
     runs-on: ubuntu-latest

@@ -2,6 +2,9 @@
 
 A small, modular, secure-by-default backend framework for Dart.
 
+- **Website:** [skein.noxai.site](https://skein.noxai.site/)
+- **Benchmarks:** [benchmarks/README.md](benchmarks/README.md) (`7.7 ms` cold start, `~20 MiB` Peak RSS, `4.28 ms` `/healthz` p95 under heavy PBKDF2 load)
+
 > **Status:** Early development (`0.0.1-dev.1`). Working name `Skein` is provisional (see [ADR-010](docs/adr/ADR-010-project-naming.md)). APIs are experimental and subject to change.
 
 ## Core Principles
@@ -67,13 +70,35 @@ packages/
 | Package | Description | Status |
 |---|---|---|
 | [`skein_image`](packages/hybrid/skein_image) | Rust-backed FFI image resize plugin (JPEG, PNG, lossy WebP, `maxPixels` header guard, EXIF stripping) | `0.0.1-dev.1` |
-| [`skein_hash`](packages/hybrid/skein_hash) | Pure-Dart offload-ready SHA-256 & PBKDF2-HMAC-SHA256 hashing plugin | `0.0.1-dev.1` |
+| [`skein_hash`](packages/hybrid/skein_hash) | Offload-ready SHA-256 & PBKDF2-HMAC-SHA256 hashing plugin (optional Rust FFI backend + Pure-Dart fallback) | `0.0.1-dev.1` |
 
 ### Testing (`packages/testing/` — `dev_dependencies` only)
 
 | Package | Description | Status |
 |---|---|---|
 | [`skein_testing`](packages/testing/skein_testing) | Ephemeral-port HTTP test client and assertion helpers | `0.0.1-dev.1` |
+
+## Benchmarks
+
+Reproducible cross-framework suite comparing **Skein (Dart AOT + Rust FFI `skein_hash`)** against Shelf, Go (`chi`), Node.js (`fastify`), Python (`fastapi`), and Rust (`axum`) under identical contracts and CPU caps (`taskset`, 3 runs median on Google Colab `2 vCPU` Linux — see [benchmarks/README.md](benchmarks/README.md) & [full report](benchmarks/results/REPORT.md)):
+
+| Framework | Test 1 Cold Start (ms) | Binary (MiB) | Test 1 Steady RPS (`1 vCPU`) | Test 1 Peak RSS (MiB) | Test 2 Hash RPS (`2 vCPU`) | Test 2 `/healthz` p95 (ms) | Test 2 `/healthz` p99 (ms) | Test 2 Peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Skein (Dart AOT, workers=2, Rust FFI)** | **7.7** | **6.9** | **2,675.6**\* | **20.1**\* | **51.20** | **4.28** | **6.22** | **17.1** |
+| Skein (Dart AOT, workers=0, Rust FFI) | 7.7 | 6.9 | 2,675.6 | 20.1 | 48.40 | 263.15 | 358.45 | 11.3 |
+| Shelf (Dart AOT) | 11.0 | 7.1 | 2,552.6 | 26.6 | 8.30 | 1,388.19 | 1,601.81 | 13.7 |
+| Chi (Go) | 8.2 | 7.9 | 3,141.1 | 12.6 | 61.25 | 50.97 | 63.16 | 12.5 |
+| Fastify (Node.js) | 322.6 | n/a | 2,985.6 | 87.8 | 66.30 | 4.82 | 7.52 | 83.6 |
+| FastAPI (Python/uvicorn) | 610.6 | n/a | 1,146.0 | 54.1 | 48.50 | 108.80 | 146.88 | 52.5 |
+| Axum (Rust) | 7.6 | 2.1 | 3,439.0 | 4.3 | 50.05 | 6.26 | 9.17 | 4.0 |
+
+<sub>* Test 1 runs pinned to `1 vCPU` with `WORKERS=0`. All targets recorded `0` errors across both suites.</sub>
+
+- **Run it yourself on Colab:** [benchmarks/colab_benchmark.ipynb](benchmarks/colab_benchmark.ipynb)
+
+![Test 1 RPS over Time](benchmarks/results/test1_rps.png)
+![Test 2 /healthz Tail Latency](benchmarks/results/test2_healthz_latency.png)
+![Test 2 Hash Throughput](benchmarks/results/test2_hash_rps.png)
 
 ## Examples
 
@@ -93,7 +118,7 @@ packages/
 - Architecture Decision Records: [`docs/adr/README.md`](docs/adr/README.md)
 - Guides: [`docs/guides/deployment.md`](docs/guides/deployment.md), [`docs/guides/plugin-authoring.md`](docs/guides/plugin-authoring.md), [`docs/guides/worker-offload-and-rust-plugins.md`](docs/guides/worker-offload-and-rust-plugins.md), [`docs/guides/migrations-with-dbmate.md`](docs/guides/migrations-with-dbmate.md), [`docs/guides/lessons-learned.md`](docs/guides/lessons-learned.md), [`docs/guides/postgres-pool-sizing.md`](docs/guides/postgres-pool-sizing.md)
 - Plans & Roadmap: [`docs/plans/plugin-and-lib-roadmap.md`](docs/plans/plugin-and-lib-roadmap.md), [`docs/plans/package-standardization-and-tier1-tasks.md`](docs/plans/package-standardization-and-tier1-tasks.md), [`docs/plans/core-worker-and-dx-polish-plan.md`](docs/plans/core-worker-and-dx-polish-plan.md)
-- Benchmarks: [`docs/benchmarks/README.md`](docs/benchmarks/README.md)
+- Benchmarks: [`benchmarks/README.md`](benchmarks/README.md), [`docs/benchmarks/README.md`](docs/benchmarks/README.md)
 - Historical Research Notes: [`docs/techs/README.md`](docs/techs/README.md)
 
 ## License
