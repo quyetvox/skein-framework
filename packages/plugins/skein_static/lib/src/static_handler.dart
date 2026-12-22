@@ -80,7 +80,8 @@ class StaticFilesHandler {
   /// Creates a [StaticFilesHandler] backed by [config].
   ///
   /// Throws [ArgumentError] if [StaticFilesConfig.rootDir] does not exist.
-  StaticFilesHandler(this.config) : _canonicalRoot = _resolveRoot(config.rootDir);
+  StaticFilesHandler(this.config)
+      : _canonicalRoot = _resolveRoot(config.rootDir);
 
   /// Active static files configuration.
   final StaticFilesConfig config;

@@ -15,16 +15,7 @@ void registerGeneratedRoutes(SkeinApp app) {
   app.router.get('/users', mw_0.middleware(mw_1.middleware(r_1.get)));
   app.router.post('/users', mw_0.middleware(mw_1.middleware(r_1.post)));
   app.router.get('/users/me', mw_0.middleware(mw_1.middleware(r_2.get)));
-  app.router.get(
-      '/users/:id',
-      mw_0.middleware(
-          mw_1.middleware((req) => r_3.get(req, id: req.params['id']!))));
-  app.router.patch(
-      '/users/:id',
-      mw_0.middleware(
-          mw_1.middleware((req) => r_3.patch(req, id: req.params['id']!))));
-  app.router.delete(
-      '/users/:id',
-      mw_0.middleware(
-          mw_1.middleware((req) => r_3.delete(req, id: req.params['id']!))));
+  app.router.get('/users/:id', mw_0.middleware(mw_1.middleware((req) => r_3.get(req, id: req.params['id']!))));
+  app.router.patch('/users/:id', mw_0.middleware(mw_1.middleware((req) => r_3.patch(req, id: req.params['id']!))));
+  app.router.delete('/users/:id', mw_0.middleware(mw_1.middleware((req) => r_3.delete(req, id: req.params['id']!))));
 }

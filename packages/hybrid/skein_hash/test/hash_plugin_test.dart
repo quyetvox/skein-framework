@@ -130,7 +130,8 @@ void main() {
 
     test('Rust FFI backend matches Pure Dart bit-for-bit', () {
       final native = NativeHashBindings.tryLoad();
-      expect(native, isNotNull, reason: 'Build native lib via tool/build_native.sh');
+      expect(native, isNotNull,
+          reason: 'Build native lib via tool/build_native.sh');
 
       for (final input in ['', 'abc', 'correct-horse-battery-staple' * 10]) {
         final bytes = Uint8List.fromList(utf8.encode(input));

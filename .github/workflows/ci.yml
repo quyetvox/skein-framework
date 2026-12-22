@@ -69,12 +69,16 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: ${{ matrix.sdk }}
-      - name: Build and test Rust native library
+      - name: Build and test Rust native library (skein_image)
         if: matrix.package == 'packages/hybrid/skein_image'
         working-directory: packages/hybrid/skein_image/native
         run: |
           cargo test --locked
           cargo build --release --locked
+      - name: Build Rust native library (skein_hash)
+        if: matrix.package == 'packages/hybrid/skein_hash'
+        working-directory: packages/hybrid/skein_hash/native
+        run: cargo build --release --locked
       - name: Install dependencies
         run: dart pub get
       - name: Check formatting
