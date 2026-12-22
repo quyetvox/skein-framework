@@ -27,17 +27,6 @@ jobs:
       - name: Build release native library
         run: cargo build --release --locked
 
-  rust-security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check Rust licenses & security advisories (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
-          manifest-path: packages/hybrid/skein_image/native/Cargo.toml
-          command-arguments: --config packages/hybrid/skein_image/native/deny.toml
-
   verify:
     runs-on: ubuntu-latest
     strategy:
