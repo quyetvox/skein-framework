@@ -135,7 +135,14 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
             else:
                 print("[build] WARNING: skein_hash backend falling back to PURE DART!", flush=True)
 
-            hash_env = {"SKEIN_HASH_NATIVE_LIB": str(hash_lib_path)} if hash_native_ok else {}
+            hash_env = (
+                {
+                    "SKEIN_HASH_NATIVE_LIB": str(hash_lib_path),
+                    "SKEIN_HASH_BACKEND": "native",
+                }
+                if hash_native_ok
+                else {"SKEIN_HASH_BACKEND": "dart"}
+            )
             backend_tag = "Rust FFI" if hash_native_ok else "Pure Dart"
 
             d = SERVERS_DIR / "skein"

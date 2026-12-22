@@ -10,6 +10,19 @@ const int _maxIterations = 200000;
 Future<void> main() async {
   final port = int.tryParse(Platform.environment['PORT'] ?? '8080') ?? 8080;
   final workers = int.tryParse(Platform.environment['WORKERS'] ?? '0') ?? 0;
+  final hashBackend = Platform.environment['SKEIN_HASH_BACKEND'] ?? 'auto';
+  final hashLibPath = Platform.environment['SKEIN_HASH_NATIVE_LIB'];
+
+  if (hashBackend == 'native') {
+    final loaded = NativeHashBindings.tryLoad(libraryPath: hashLibPath);
+    if (loaded == null) {
+      stderr.writeln(
+        'FATAL: SKEIN_HASH_BACKEND=native requested but failed to load '
+        '${hashLibPath ?? NativeHashBindings.libraryFileName}',
+      );
+      exit(1);
+    }
+  }
 
   final app = SkeinApp(
     config: SkeinConfig(
@@ -106,6 +119,9 @@ Future<void> main() async {
         'salt': salt,
         'iterations': iterations,
         'maxIterations': _maxIterations,
+        'backend': hashBackend,
+        if (hashLibPath != null && hashLibPath.isNotEmpty)
+          'libraryPath': hashLibPath,
       },
     );
     if (result.containsKey('error')) {
@@ -119,5 +135,8 @@ Future<void> main() async {
   });
 
   final server = await app.start(address: InternetAddress.loopbackIPv4, port: port);
-  stdout.writeln('skein listening on http://${server.address.host}:${server.port} (workers=$workers)');
+  stdout.writeln(
+    'skein listening on http://${server.address.host}:${server.port} '
+    '(workers=$workers, hashBackend=$hashBackend)',
+  );
 }
