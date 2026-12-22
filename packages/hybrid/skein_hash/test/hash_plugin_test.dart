@@ -127,5 +127,61 @@ void main() {
         throwsA(isA<HashVersionMismatch>()),
       );
     });
+
+    test('Rust FFI backend matches Pure Dart bit-for-bit', () {
+      final native = NativeHashBindings.tryLoad();
+      expect(native, isNotNull, reason: 'Build native lib via tool/build_native.sh');
+
+      for (final input in ['', 'abc', 'correct-horse-battery-staple' * 10]) {
+        final bytes = Uint8List.fromList(utf8.encode(input));
+        final dartOut = sha256DigestTask(<String, Object?>{
+          'v': hashWireVersion,
+          'bytes': bytes,
+          'backend': 'dart',
+        });
+        final nativeOut = sha256DigestTask(<String, Object?>{
+          'v': hashWireVersion,
+          'bytes': bytes,
+          'backend': 'native',
+        });
+        expect(dartOut['backend'], 'dart');
+        expect(nativeOut['backend'], 'native');
+        expect(nativeOut['hex'], dartOut['hex']);
+      }
+
+      for (final iters in [1, 2, 1000]) {
+        final dartOut = pbkdf2HashTask(<String, Object?>{
+          'v': hashWireVersion,
+          'password': 'password',
+          'salt': 'skein-salt',
+          'iterations': iters,
+          'maxIterations': 10000,
+          'backend': 'dart',
+        });
+        final nativeOut = pbkdf2HashTask(<String, Object?>{
+          'v': hashWireVersion,
+          'password': 'password',
+          'salt': 'skein-salt',
+          'iterations': iters,
+          'maxIterations': 10000,
+          'backend': 'native',
+        });
+        expect(dartOut['backend'], 'dart');
+        expect(nativeOut['backend'], 'native');
+        expect(nativeOut['hex'], dartOut['hex']);
+      }
+    });
+
+    test('backend=native throws when libraryPath does not exist', () {
+      expect(
+        () => sha256DigestTask(<String, Object?>{
+          'v': hashWireVersion,
+          'bytes': Uint8List.fromList(utf8.encode('abc')),
+          'backend': 'native',
+          'libraryPath': '/nonexistent/libskein_hash_native.dylib',
+        }),
+        throwsA(isA<StateError>()),
+      );
+    });
   });
 }

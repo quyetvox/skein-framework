@@ -113,9 +113,12 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
     test1: list[TargetSpec] = []
     test2: list[TargetSpec] = []
 
-    # 1. Skein (Dart AOT)
+    # 1. Skein (Dart AOT + optional Rust FFI skein_hash)
     if want("skein") or want("skein-workers2"):
         if shutil.which("dart"):
+            hash_native_dir = ROOT.parent / "packages" / "hybrid" / "skein_hash" / "native"
+            if shutil.which("cargo") and hash_native_dir.exists():
+                run_build(["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI")
             d = SERVERS_DIR / "skein"
             bin_path = d / "server_bin"
             if run_build(["dart", "pub", "get"], d, "skein pub get") and run_build(

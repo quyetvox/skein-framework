@@ -7,6 +7,7 @@
 library;
 
 export 'src/config.dart';
+export 'src/ffi_bindings.dart';
 export 'src/plugin.dart';
 export 'src/sha256.dart';
 export 'src/wire.dart';
