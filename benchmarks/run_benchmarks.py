@@ -117,8 +117,27 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
     if want("skein") or want("skein-workers2"):
         if shutil.which("dart"):
             hash_native_dir = ROOT.parent / "packages" / "hybrid" / "skein_hash" / "native"
+            lib_name = (
+                "libskein_hash_native.dylib"
+                if platform.system() == "Darwin"
+                else "skein_hash_native.dll"
+                if platform.system() == "Windows"
+                else "libskein_hash_native.so"
+            )
+            hash_lib_path = hash_native_dir / "target" / "release" / lib_name
+            hash_native_ok = False
             if shutil.which("cargo") and hash_native_dir.exists():
-                run_build(["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI")
+                hash_native_ok = run_build(
+                    ["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI"
+                ) and hash_lib_path.exists()
+            if hash_native_ok:
+                print(f"[build] skein_hash backend: NATIVE ({hash_lib_path})", flush=True)
+            else:
+                print("[build] WARNING: skein_hash backend falling back to PURE DART!", flush=True)
+
+            hash_env = {"SKEIN_HASH_NATIVE_LIB": str(hash_lib_path)} if hash_native_ok else {}
+            backend_tag = "Rust FFI" if hash_native_ok else "Pure Dart"
+
             d = SERVERS_DIR / "skein"
             bin_path = d / "server_bin"
             if run_build(["dart", "pub", "get"], d, "skein pub get") and run_build(
@@ -129,13 +148,13 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                 if want("skein"):
                     spec_inline = TargetSpec(
                         id="skein",
-                        label="Skein (Dart AOT, workers=0)",
+                        label=f"Skein (Dart AOT, workers=0, {backend_tag})",
                         runtime="Dart AOT",
                         cmd=[str(bin_path)],
                         cwd=d,
                         binary_path=bin_path,
-                        env_1c={"WORKERS": "0"},
-                        env_2c={"WORKERS": "0"},
+                        env_1c={"WORKERS": "0", **hash_env},
+                        env_2c={"WORKERS": "0", **hash_env},
                     )
                     test1.append(spec_inline)
                     test2.append(spec_inline)
@@ -143,13 +162,13 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                     test2.append(
                         TargetSpec(
                             id="skein-workers2",
-                            label="Skein (Dart AOT, workers=2)",
+                            label=f"Skein (Dart AOT, workers=2, {backend_tag})",
                             runtime="Dart AOT",
                             cmd=[str(bin_path)],
                             cwd=d,
                             binary_path=bin_path,
-                            env_1c={"WORKERS": "0"},
-                            env_2c={"WORKERS": "2"},
+                            env_1c={"WORKERS": "0", **hash_env},
+                            env_2c={"WORKERS": "2", **hash_env},
                         )
                     )
         else:
