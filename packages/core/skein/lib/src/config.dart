@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'cors.dart';
-import 'worker.dart';
 
 /// Configuration options for a [SkeinApp] instance.
 ///
@@ -20,8 +19,6 @@ class SkeinConfig {
     this.instanceName,
     this.securityHeaders = defaultSecurityHeaders,
     this.cors,
-    this.workers = 0,
-    this.workerConfig,
     this.nativeDir,
   });
 
@@ -62,15 +59,6 @@ class SkeinConfig {
 
   /// Optional explicit CORS configuration (`null` means CORS is closed).
   final CorsConfig? cors;
-
-  /// Number of worker isolates managed automatically by `SkeinApp`.
-  ///
-  /// Defaults to `0` (inline execution, zero isolates spawned). Set to `> 0`
-  /// (or [WorkerConfig.autoWorkers]) to enable the isolate pool.
-  final int workers;
-
-  /// Optional bounds, timeout, and restart settings for the Core [Worker].
-  final WorkerConfig? workerConfig;
 
   /// Optional centralized directory containing prebuilt native plugin
   /// libraries (for example `'native'`). Falls back to `SKEIN_NATIVE_DIR` or

@@ -54,23 +54,18 @@ void main() {
       expect(out['error'], 'limit_exceeded');
     });
 
-    test('HashPlugin registers per-app HashConfig and runs on Core Worker',
-        () async {
-      final app = SkeinApp(config: const SkeinConfig(workers: 1))
-        ..use(HashPlugin(defaultIterations: 500));
+    test('HashPlugin registers per-app HashConfig', () async {
+      final app = SkeinApp()..use(HashPlugin(defaultIterations: 500));
       await app.initialize();
       try {
         expect(app.container.get<HashConfig>().defaultIterations, 500);
-        final out = await app.worker.run(
-          pbkdf2HashTask,
-          const <String, Object?>{
-            'v': hashWireVersion,
-            'password': 'demo-password',
-            'salt': 'demo-salt',
-            'iterations': 500,
-            'maxIterations': 1000,
-          },
-        );
+        final out = pbkdf2HashTask(const <String, Object?>{
+          'v': hashWireVersion,
+          'password': 'demo-password',
+          'salt': 'demo-salt',
+          'iterations': 500,
+          'maxIterations': 1000,
+        });
         expect(out['algorithm'], 'pbkdf2-sha256');
         expect((out['hex'] as String).length, 64);
       } finally {

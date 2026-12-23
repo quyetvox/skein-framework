@@ -8,8 +8,6 @@ import 'container.dart';
 import 'context.dart';
 import 'errors.dart';
 import 'logging.dart';
-import 'request_worker.dart';
-import 'worker.dart';
 
 /// Handles a [SkeinRequest] and produces a [SkeinResponse].
 typedef Handler = FutureOr<SkeinResponse> Function(SkeinRequest request);
@@ -79,20 +77,6 @@ class SkeinRequest {
 
   /// Convenience shortcut to [RequestContext.cancellationToken].
   CancellationToken get cancellationToken => context.cancellationToken;
-
-  /// A request-scoped [RequestWorker] backed by the owning application's
-  /// [Worker] pool. Automatically enforces [RequestContext.cancellationToken]
-  /// and caps execution timeout by [RequestContext.deadline].
-  RequestWorker get worker {
-    final pool = container.tryGet<Worker>();
-    if (pool == null) {
-      throw StateError(
-        'No Worker registered in Container. Create requests via SkeinApp or '
-        'register a Worker singleton in test setup.',
-      );
-    }
-    return RequestWorker(pool, context.deadline, context.cancellationToken);
-  }
 
   /// Returns a single route parameter by [name], or `null` if absent.
   String? param(String name) => params[name];

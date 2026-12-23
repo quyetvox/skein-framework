@@ -13,6 +13,5 @@ export 'src/http.dart';
 export 'src/logging.dart';
 export 'src/module.dart';
 export 'src/native_lib.dart';
-export 'src/request_worker.dart';
+export 'src/native_runtime.dart';
 export 'src/router.dart';
-export 'src/worker.dart';

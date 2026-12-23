@@ -22,7 +22,6 @@ class MetricsConfig {
     List<double> durationBuckets = defaultDurationBuckets,
     this.bearerToken,
     this.exposeEndpoint = true,
-    this.includeWorkerMetrics = true,
   }) : durationBuckets = List.unmodifiable(durationBuckets) {
     if (!path.startsWith('/')) {
       throw ArgumentError.value(path, 'path', 'Must start with "/".');
@@ -79,7 +78,4 @@ class MetricsConfig {
 
   /// Whether [MetricsModule] registers a `GET` route at [path].
   final bool exposeEndpoint;
-
-  /// Whether `skein_worker_*` metrics from `SkeinApp.worker.metrics` are included.
-  final bool includeWorkerMetrics;
 }

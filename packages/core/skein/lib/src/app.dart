@@ -12,8 +12,8 @@ import 'health.dart';
 import 'http.dart';
 import 'logging.dart';
 import 'module.dart';
+import 'native_runtime.dart';
 import 'router.dart';
-import 'worker.dart';
 
 final class _RoutePatternSlot {
   String? value;
@@ -34,9 +34,11 @@ class SkeinApp {
     this.config = const SkeinConfig(),
     SkeinLogger? logger,
   })  : logger = logger ?? const NoopLogger(),
-        worker = Worker(workers: config.workers, config: config.workerConfig),
+        nativeRuntime = NativeRuntime.tryLoad(nativeDir: config.nativeDir),
         _instanceSalt = _generateSalt() {
-    container.registerSingleton<Worker>(worker);
+    if (nativeRuntime != null) {
+      container.registerSingleton<NativeRuntime>(nativeRuntime!);
+    }
   }
 
   /// Security and runtime configuration.
@@ -48,13 +50,12 @@ class SkeinApp {
   /// Application dependency injection container.
   final Container container = Container();
 
-  /// Per-application isolate worker pool for CPU-bound tasks.
+  /// Optional shared CPU/cgroup-aware native thread pool (`libskein_runtime`).
   ///
-  /// When [SkeinConfig.workers] is `0` (default), no isolates are spawned and
-  /// tasks execute inline on the calling isolate. When `> 0`, the pool is
-  /// started automatically during [initialize] / [start] (or lazily on first
-  /// [Worker.run]) and drained/disposed automatically during [close].
-  final Worker worker;
+  /// Automatically resolved when the prebuilt library is present and started
+  /// during [initialize] / disposed during [close]. `null` in pure-Dart apps
+  /// without native libraries.
+  final NativeRuntime? nativeRuntime;
 
   /// Application HTTP router.
   final Router router = Router();
@@ -140,18 +141,8 @@ class SkeinApp {
       await module.boot(this);
     }
 
-    if (worker.workers > 0) {
-      health.registerReadinessCheck('worker_pool', (_) {
-        final ready = worker.isReady;
-        final m = worker.metrics;
-        return HealthCheckResult(
-          healthy: ready,
-          details: ready
-              ? 'workers=${m.workersReady}/${m.workersConfigured} queue=${m.queueDepth}'
-              : 'worker pool not ready (${m.workersReady}/${m.workersConfigured})',
-        );
-      });
-      await worker.start();
+    if (nativeRuntime != null && !nativeRuntime!.isInitialized) {
+      nativeRuntime!.init();
     }
 
     _bootedModules = ordered;
@@ -211,8 +202,8 @@ class SkeinApp {
       await server.close(force: force || _activeRequests.isNotEmpty);
     }
 
-    if (worker.workers > 0 || worker.isStarted) {
-      await worker.dispose();
+    if (nativeRuntime != null && nativeRuntime!.isInitialized) {
+      nativeRuntime!.shutdown(drain: !force);
     }
 
     for (final module in _bootedModules.reversed) {

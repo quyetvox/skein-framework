@@ -1,3 +1,4 @@
+use std::ffi::c_void;
 use std::fs::File;
 use std::io::{Cursor, Read};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -290,6 +291,92 @@ pub unsafe extern "C" fn skein_image_inspect_file(
         Ok(res) => res,
         Err(_) => SkeinImageInfoResult::err(STATUS_ERR_PANIC),
     }
+}
+
+pub type SkeinJobFn = extern "C" fn(ctx: *mut c_void, status: i32);
+pub type SkeinRtSubmitFn = unsafe extern "C" fn(
+    job_fn: Option<SkeinJobFn>,
+    ctx: *mut c_void,
+    deadline_ms: u64,
+) -> i32;
+pub type SkeinImageCallbackFn = extern "C" fn(handle: u64, rt_status: i32);
+
+struct ResizeJobCtx {
+    input: Vec<u8>,
+    params: SkeinResizeParams,
+    out_result_ptr: *mut SkeinImageResult,
+    handle: u64,
+    callback: SkeinImageCallbackFn,
+}
+
+// SAFETY: `out_result_ptr` is owned by the Dart caller and guaranteed alive
+// until `callback(handle, rt_status)` completes on the Dart isolate.
+unsafe impl Send for ResizeJobCtx {}
+
+extern "C" fn resize_job_entry(ctx: *mut c_void, rt_status: i32) {
+    if ctx.is_null() {
+        return;
+    }
+    let job = unsafe { Box::from_raw(ctx as *mut ResizeJobCtx) };
+    let final_rt_status = if rt_status != STATUS_OK {
+        rt_status
+    } else {
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            resize_bytes_inner(&job.input, &job.params)
+        }))
+        .unwrap_or_else(|_| SkeinImageResult::err(STATUS_ERR_PANIC));
+        unsafe {
+            *job.out_result_ptr = res;
+        }
+        STATUS_OK
+    };
+    (job.callback)(job.handle, final_rt_status);
+}
+
+/// Submits an image resize job to Core's shared `libskein_runtime` thread pool.
+///
+/// Copies `input_ptr` and `*params_ptr` synchronously before returning so the
+/// caller may free them immediately. `out_result_ptr` must remain valid until
+/// `callback(handle, rt_status)` runs (unless this function returns non-zero
+/// synchronously, in which case `callback` is NOT invoked and the caller must
+/// free `out_result_ptr`).
+#[no_mangle]
+pub unsafe extern "C" fn skein_image_resize_bytes_async(
+    submit_fn: Option<SkeinRtSubmitFn>,
+    input_ptr: *const u8,
+    input_len: usize,
+    params_ptr: *const SkeinResizeParams,
+    out_result_ptr: *mut SkeinImageResult,
+    deadline_ms: u64,
+    handle: u64,
+    callback: Option<SkeinImageCallbackFn>,
+) -> i32 {
+    let (Some(submit), Some(cb)) = (submit_fn, callback) else {
+        return STATUS_ERR_INVALID_PARAMS;
+    };
+    if input_ptr.is_null() || input_len == 0 || params_ptr.is_null() || out_result_ptr.is_null() {
+        return STATUS_ERR_INVALID_PARAMS;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let input = slice::from_raw_parts(input_ptr, input_len).to_vec();
+        let params = *params_ptr;
+        let ctx = Box::new(ResizeJobCtx {
+            input,
+            params,
+            out_result_ptr,
+            handle,
+            callback: cb,
+        });
+        let raw_ctx = Box::into_raw(ctx);
+        let status = submit(Some(resize_job_entry), raw_ctx as *mut c_void, deadline_ms);
+        if status != STATUS_OK {
+            drop(Box::from_raw(raw_ctx));
+        }
+        status
+    }));
+
+    result.unwrap_or(STATUS_ERR_PANIC)
 }
 
 /// Frees an output buffer previously allocated by Rust (`skein_image_resize_*`).

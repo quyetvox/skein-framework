@@ -33,8 +33,6 @@ class MetricsModule extends SkeinModule {
   void boot(SkeinApp app) {
     registry.attachProviders(
       inFlightProvider: () => app.inFlightRequests,
-      workerMetricsProvider:
-          config.includeWorkerMetrics ? () => app.worker.metrics : null,
     );
     app.addRequestObserver(registry.record);
 

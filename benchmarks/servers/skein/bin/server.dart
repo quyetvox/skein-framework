@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:skein/skein.dart';
 import 'package:skein_hash/skein_hash.dart';
@@ -9,27 +11,25 @@ const int _maxIterations = 200000;
 
 Future<void> main() async {
   final port = int.tryParse(Platform.environment['PORT'] ?? '8080') ?? 8080;
-  final workers = int.tryParse(Platform.environment['WORKERS'] ?? '0') ?? 0;
   final hashBackend = Platform.environment['SKEIN_HASH_BACKEND'] ?? 'auto';
   final hashLibPath = Platform.environment['SKEIN_HASH_NATIVE_LIB'];
 
-  if (hashBackend == 'native') {
-    final loaded = NativeHashBindings.tryLoad(libraryPath: hashLibPath);
-    if (loaded == null) {
-      stderr.writeln(
-        'FATAL: SKEIN_HASH_BACKEND=native requested but failed to load '
-        '${hashLibPath ?? NativeHashBindings.libraryFileName}',
-      );
-      exit(1);
-    }
+  final nativeHash = hashBackend == 'dart'
+      ? null
+      : NativeHashBindings.tryLoad(libraryPath: hashLibPath);
+  if (hashBackend == 'native' && nativeHash == null) {
+    stderr.writeln(
+      'FATAL: SKEIN_HASH_BACKEND=native requested but failed to load '
+      '${hashLibPath ?? NativeHashBindings.libraryFileName}',
+    );
+    exit(1);
   }
 
   final app = SkeinApp(
-    config: SkeinConfig(
-      workers: workers,
+    config: const SkeinConfig(
       maxBodyBytes: _maxBodyBytes,
-      bodyReadTimeout: const Duration(seconds: 15),
-      requestTimeout: const Duration(seconds: 30),
+      bodyReadTimeout: Duration(seconds: 15),
+      requestTimeout: Duration(seconds: 30),
     ),
   );
 
@@ -111,19 +111,34 @@ Future<void> main() async {
       throw const BadRequestException('iterations out of range.');
     }
 
-    final result = await req.worker.run(
-      pbkdf2HashTask,
-      <String, Object?>{
-        'v': hashWireVersion,
-        'password': password,
-        'salt': salt,
+    final runtime = app.nativeRuntime;
+    if (runtime != null &&
+        runtime.isInitialized &&
+        nativeHash != null &&
+        nativeHash.supportsAsync) {
+      final derived = await nativeHash.pbkdf2Sha256Async(
+        runtime: runtime,
+        password: Uint8List.fromList(utf8.encode(password)),
+        salt: Uint8List.fromList(utf8.encode(salt)),
+        iterations: iterations,
+      );
+      return SkeinResponse.json({
+        'algorithm': 'pbkdf2-sha256',
+        'hex': bytesToHex(derived),
         'iterations': iterations,
-        'maxIterations': _maxIterations,
-        'backend': hashBackend,
-        if (hashLibPath != null && hashLibPath.isNotEmpty)
-          'libraryPath': hashLibPath,
-      },
-    );
+      });
+    }
+
+    final result = pbkdf2HashTask(<String, Object?>{
+      'v': hashWireVersion,
+      'password': password,
+      'salt': salt,
+      'iterations': iterations,
+      'maxIterations': _maxIterations,
+      'backend': hashBackend,
+      if (hashLibPath != null && hashLibPath.isNotEmpty)
+        'libraryPath': hashLibPath,
+    });
     if (result.containsKey('error')) {
       throw BadRequestException(result['message'] as String? ?? 'Hash failed.');
     }
@@ -135,8 +150,15 @@ Future<void> main() async {
   });
 
   final server = await app.start(address: InternetAddress.loopbackIPv4, port: port);
+  final asyncMode = app.nativeRuntime != null &&
+      app.nativeRuntime!.isInitialized &&
+      nativeHash != null &&
+      nativeHash.supportsAsync;
+  final rtThreads = app.nativeRuntime?.isInitialized == true
+      ? app.nativeRuntime!.threadCount
+      : 0;
   stdout.writeln(
     'skein listening on http://${server.address.host}:${server.port} '
-    '(workers=$workers, hashBackend=$hashBackend)',
+    '(hashBackend=$hashBackend, asyncRuntime=$asyncMode, nativeThreads=$rtThreads)',
   );
 }

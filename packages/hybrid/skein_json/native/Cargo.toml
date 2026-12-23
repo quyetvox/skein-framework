@@ -1,0 +1,21 @@
+[package]
+name = "skein_json_native"
+version = "0.1.0"
+edition = "2021"
+description = "Fast streaming JSON projection/validation native library for skein_json"
+publish = false
+
+[lib]
+name = "skein_json_native"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+serde = "1.0"
+serde_json = { version = "1.0", features = ["raw_value"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

@@ -1,0 +1,17 @@
+[package]
+name = "skein_runtime"
+version = "0.1.0"
+edition = "2021"
+description = "Shared CPU/cgroup-aware bounded thread pool runtime for Skein native plugins"
+publish = false
+
+[lib]
+name = "skein_runtime"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

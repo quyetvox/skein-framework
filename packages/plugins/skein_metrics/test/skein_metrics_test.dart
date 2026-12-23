@@ -134,7 +134,7 @@ void main() {
   });
 
   group('MetricsModule integration', () {
-    test('exposes /metrics with bearer auth and worker metrics', () async {
+    test('exposes /metrics with bearer auth', () async {
       final app = SkeinApp()
         ..use(
           MetricsModule(
@@ -176,7 +176,6 @@ void main() {
             contains(
                 'skein_http_requests_total{method="GET",route="/items/:id",status="200"} 1'));
         expect(body, contains('skein_http_in_flight'));
-        expect(body, contains('skein_worker_configured 0'));
       } finally {
         client.close(force: true);
         await app.close();

@@ -113,9 +113,28 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
     test1: list[TargetSpec] = []
     test2: list[TargetSpec] = []
 
-    # 1. Skein (Dart AOT + optional Rust FFI skein_hash)
-    if want("skein") or want("skein-workers2"):
+    # 1. Skein (Dart AOT + libskein_runtime async thread pool + Rust FFI skein_hash)
+    if want("skein") or want("skein-rt1"):
         if shutil.which("dart"):
+            rt_native_dir = ROOT.parent / "packages" / "core" / "skein" / "native"
+            rt_lib_name = (
+                "libskein_runtime.dylib"
+                if platform.system() == "Darwin"
+                else "skein_runtime.dll"
+                if platform.system() == "Windows"
+                else "libskein_runtime.so"
+            )
+            rt_lib_path = rt_native_dir / "target" / "release" / rt_lib_name
+            rt_ok = False
+            if shutil.which("cargo") and rt_native_dir.exists():
+                rt_ok = run_build(
+                    ["cargo", "build", "--release"], rt_native_dir, "libskein_runtime"
+                ) and rt_lib_path.exists()
+            if rt_ok:
+                print(f"[build] libskein_runtime: OK ({rt_lib_path})", flush=True)
+            else:
+                print("[build] WARNING: libskein_runtime not built (sync fallback)", flush=True)
+
             hash_native_dir = ROOT.parent / "packages" / "hybrid" / "skein_hash" / "native"
             lib_name = (
                 "libskein_hash_native.dylib"
@@ -143,7 +162,15 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                 if hash_native_ok
                 else {"SKEIN_HASH_BACKEND": "dart"}
             )
-            backend_tag = "Rust FFI" if hash_native_ok else "Pure Dart"
+            if rt_ok:
+                hash_env["SKEIN_RUNTIME_LIB"] = str(rt_lib_path)
+            backend_tag = (
+                "Async Rust FFI"
+                if (hash_native_ok and rt_ok)
+                else "Sync Rust FFI"
+                if hash_native_ok
+                else "Pure Dart"
+            )
 
             d = SERVERS_DIR / "skein"
             bin_path = d / "server_bin"
@@ -153,29 +180,29 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                 "skein AOT",
             ):
                 if want("skein"):
-                    spec_inline = TargetSpec(
+                    spec_auto = TargetSpec(
                         id="skein",
-                        label=f"Skein (Dart AOT, workers=0, {backend_tag})",
+                        label=f"Skein (Dart AOT, {backend_tag}, auto)",
                         runtime="Dart AOT",
                         cmd=[str(bin_path)],
                         cwd=d,
                         binary_path=bin_path,
-                        env_1c={"WORKERS": "0", **hash_env},
-                        env_2c={"WORKERS": "0", **hash_env},
+                        env_1c={"SKEIN_NATIVE_THREADS": "1", **hash_env},
+                        env_2c={"SKEIN_NATIVE_THREADS": "2", **hash_env},
                     )
-                    test1.append(spec_inline)
-                    test2.append(spec_inline)
-                if want("skein") or want("skein-workers2"):
+                    test1.append(spec_auto)
+                    test2.append(spec_auto)
+                if want("skein") or want("skein-rt1"):
                     test2.append(
                         TargetSpec(
-                            id="skein-workers2",
-                            label=f"Skein (Dart AOT, workers=2, {backend_tag})",
+                            id="skein-rt1",
+                            label=f"Skein (Dart AOT, {backend_tag}, 1 thread)",
                             runtime="Dart AOT",
                             cmd=[str(bin_path)],
                             cwd=d,
                             binary_path=bin_path,
-                            env_1c={"WORKERS": "0", **hash_env},
-                            env_2c={"WORKERS": "2", **hash_env},
+                            env_1c={"SKEIN_NATIVE_THREADS": "1", **hash_env},
+                            env_2c={"SKEIN_NATIVE_THREADS": "1", **hash_env},
                         )
                     )
         else:

@@ -43,7 +43,6 @@ void main() {
       try {
         expect(appA.container.get<ImageConfig>().maxPixels, 1000);
         expect(appB.container.get<ImageConfig>().maxPixels, 5000);
-        expect(appA.worker.workers, 0);
       } finally {
         await appA.close();
         await appB.close();
@@ -95,8 +94,7 @@ void main() {
       expect(resized.bytes, isNotEmpty);
     });
 
-    test('resizeTask parity between direct, inline (0), and pool (1)',
-        () async {
+    test('resizeTask round-trips valid ResizeJob wire payload', () {
       final png = _makeMinimalPng();
       final config = ImageConfig(backend: ImageBackend.dart);
       final validWire = ResizeJob(
@@ -108,20 +106,6 @@ void main() {
       final direct = ResizedImage.fromWire(resizeTask(validWire));
       expect(direct.width, 2);
       expect(direct.height, 2);
-
-      for (final count in const [0, 1]) {
-        final w = Worker(workers: count);
-        try {
-          final out = ResizedImage.fromWire(
-            await w.run(resizeTask, validWire,
-                name: 'image.resize', idempotent: true),
-          );
-          expect(out.width, 2);
-          expect(out.height, 2);
-        } finally {
-          await w.dispose();
-        }
-      }
     });
 
     test('ImagePlugin.boot resolves libraryPath from app.config.nativeDir',

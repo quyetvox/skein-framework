@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'http.dart';
-import 'worker.dart';
+import 'native_runtime.dart';
 
 /// RFC 9457 Problem Details payload for HTTP API error responses.
 class ProblemDetails {
@@ -306,17 +306,17 @@ SkeinResponse defaultErrorResponse(
     ).toResponse(headers: error.headers);
   }
 
-  if (error is WorkerOverloaded || error is WorkerShutdown) {
+  if (error is NativeRuntimeOverloaded || error is NativeRuntimeShutdown) {
     return ProblemDetails(
       title: 'Service Unavailable',
       status: HttpStatus.serviceUnavailable,
-      detail: 'Worker pool is temporarily unavailable. Please retry later.',
+      detail: 'Native runtime is temporarily unavailable. Please retry later.',
       instance: instance,
       extensions: extraExtensions,
     ).toResponse();
   }
 
-  if (error is WorkerTimeout) {
+  if (error is NativeRuntimeTimeout) {
     return ProblemDetails(
       title: 'Gateway Timeout',
       status: HttpStatus.gatewayTimeout,

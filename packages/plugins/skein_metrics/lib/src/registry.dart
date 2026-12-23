@@ -41,7 +41,6 @@ class MetricsRegistry {
       <String, _HistogramState>{};
 
   int Function()? _inFlightProvider;
-  WorkerMetricsSnapshot Function()? _workerMetricsProvider;
 
   /// Number of distinct `route` label values currently tracked (excluding
   /// `overflow`).
@@ -50,10 +49,8 @@ class MetricsRegistry {
   /// Binds live gauge providers from the owning [SkeinApp].
   void attachProviders({
     int Function()? inFlightProvider,
-    WorkerMetricsSnapshot Function()? workerMetricsProvider,
   }) {
     _inFlightProvider = inFlightProvider;
-    _workerMetricsProvider = workerMetricsProvider;
   }
 
   /// Records a completed HTTP request event emitted by `SkeinApp`.
@@ -139,56 +136,7 @@ class MetricsRegistry {
       buf.writeln('skein_http_in_flight $inFlight');
     }
 
-    if (config.includeWorkerMetrics) {
-      final wm = _workerMetricsProvider?.call();
-      if (wm != null) {
-        _writeGauge(buf, 'skein_worker_configured',
-            'Configured worker isolates.', wm.workersConfigured);
-        _writeGauge(buf, 'skein_worker_ready', 'Ready worker isolates.',
-            wm.workersReady);
-        _writeGauge(
-            buf, 'skein_worker_busy', 'Busy worker isolates.', wm.workersBusy);
-        _writeGauge(buf, 'skein_worker_queue_depth',
-            'Tasks waiting in the worker queue.', wm.queueDepth);
-        _writeGauge(buf, 'skein_worker_queued_bytes',
-            'Estimated bytes waiting in the worker queue.', wm.queuedBytes);
-        _writeCounter(buf, 'skein_worker_tasks_submitted_total',
-            'Total worker tasks submitted.', wm.totalSubmitted);
-        _writeCounter(buf, 'skein_worker_tasks_completed_total',
-            'Total worker tasks completed.', wm.totalCompleted);
-        _writeCounter(buf, 'skein_worker_tasks_rejected_total',
-            'Total worker tasks rejected.', wm.totalRejected);
-        _writeCounter(buf, 'skein_worker_tasks_queue_timeout_total',
-            'Total worker tasks timed out in queue.', wm.totalQueueTimeouts);
-        _writeCounter(
-            buf,
-            'skein_worker_tasks_timeout_total',
-            'Total worker tasks timed out during execution.',
-            wm.totalTaskTimeouts);
-        _writeCounter(buf, 'skein_worker_tasks_failed_total',
-            'Total worker tasks failed.', wm.totalFailed);
-        _writeCounter(buf, 'skein_worker_tasks_retries_total',
-            'Total worker task retries.', wm.totalRetries);
-        _writeCounter(buf, 'skein_worker_restarts_total',
-            'Total worker isolate restarts.', wm.totalWorkerRestarts);
-      }
-    }
-
     return buf.toString();
-  }
-
-  static void _writeGauge(
-      StringBuffer buf, String name, String help, int value) {
-    buf.writeln('# HELP $name $help');
-    buf.writeln('# TYPE $name gauge');
-    buf.writeln('$name $value');
-  }
-
-  static void _writeCounter(
-      StringBuffer buf, String name, String help, int value) {
-    buf.writeln('# HELP $name $help');
-    buf.writeln('# TYPE $name counter');
-    buf.writeln('$name $value');
   }
 
   static String _sanitizeLabel(String value) =>

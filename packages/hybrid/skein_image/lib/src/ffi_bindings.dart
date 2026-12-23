@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
@@ -181,6 +182,40 @@ typedef _FreeBufferDart = void Function(
   int len,
 );
 
+typedef _ImageCallbackNative = ffi.Void Function(
+  ffi.Uint64 handle,
+  ffi.Int32 rtStatus,
+);
+
+typedef _ResizeBytesAsyncNative = ffi.Int32 Function(
+  ffi.Pointer<ffi.NativeFunction<SkeinRtSubmitNative>> submitFn,
+  ffi.Pointer<ffi.Uint8> inputPtr,
+  ffi.Size inputLen,
+  ffi.Pointer<_SkeinResizeParamsStruct> paramsPtr,
+  ffi.Pointer<_SkeinImageResultStruct> outResultPtr,
+  ffi.Uint64 deadlineMs,
+  ffi.Uint64 handle,
+  ffi.Pointer<ffi.NativeFunction<_ImageCallbackNative>> callback,
+);
+typedef _ResizeBytesAsyncDart = int Function(
+  ffi.Pointer<ffi.NativeFunction<SkeinRtSubmitNative>> submitFn,
+  ffi.Pointer<ffi.Uint8> inputPtr,
+  int inputLen,
+  ffi.Pointer<_SkeinResizeParamsStruct> paramsPtr,
+  ffi.Pointer<_SkeinImageResultStruct> outResultPtr,
+  int deadlineMs,
+  int handle,
+  ffi.Pointer<ffi.NativeFunction<_ImageCallbackNative>> callback,
+);
+
+final class _PendingImageRequest {
+  _PendingImageRequest(this.completer, this.outResultPtr, this.outputFormat);
+
+  final Completer<ResizedImageResult> completer;
+  final ffi.Pointer<_SkeinImageResultStruct> outResultPtr;
+  final ImageFormat outputFormat;
+}
+
 /// Output of an image resize/transform call.
 class ResizedImageResult {
   /// Creates a [ResizedImageResult].
@@ -237,6 +272,14 @@ class NativeImageLibrary {
         _freeBuffer = dylib.lookupFunction<_FreeBufferNative, _FreeBufferDart>(
           'skein_image_free',
         ) {
+    try {
+      _resizeBytesAsync =
+          dylib.lookupFunction<_ResizeBytesAsyncNative, _ResizeBytesAsyncDart>(
+        'skein_image_resize_bytes_async',
+      );
+    } on Object {
+      _resizeBytesAsync = null;
+    }
     final actualAbi = _abiVersionFn();
     if (actualAbi != expectedAbiVersion) {
       throw StateError(
@@ -278,6 +321,15 @@ class NativeImageLibrary {
   final _InspectBytesDart _inspectBytes;
   final _InspectFileDart _inspectFile;
   final _FreeBufferDart _freeBuffer;
+  _ResizeBytesAsyncDart? _resizeBytesAsync;
+
+  int _nextHandle = 1;
+  final Map<int, _PendingImageRequest> _pending = {};
+  ffi.NativeCallable<_ImageCallbackNative>? _asyncCallback;
+
+  /// Whether the loaded native library supports async execution via
+  /// `libskein_runtime`.
+  bool get supportsAsync => _resizeBytesAsync != null;
 
   /// Verified C ABI version reported by the loaded native library.
   late final int abiVersion;
@@ -397,6 +449,155 @@ class NativeImageLibrary {
       pkg_ffi.malloc.free(inputPtr);
       pkg_ffi.calloc.free(paramsPtr);
     }
+  }
+
+  ffi.Pointer<ffi.NativeFunction<_ImageCallbackNative>> _ensureAsyncCallback() {
+    var cb = _asyncCallback;
+    if (cb == null) {
+      cb = ffi.NativeCallable<_ImageCallbackNative>.listener(_onAsyncComplete);
+      cb.keepIsolateAlive = false;
+      _asyncCallback = cb;
+    }
+    return cb.nativeFunction;
+  }
+
+  void _syncKeepAlive() {
+    final cb = _asyncCallback;
+    if (cb != null) {
+      cb.keepIsolateAlive = _pending.isNotEmpty;
+    }
+  }
+
+  void _onAsyncComplete(int handle, int rtStatus) {
+    final req = _pending.remove(handle);
+    _syncKeepAlive();
+    if (req == null) return;
+    try {
+      if (rtStatus != SkeinRuntimeStatus.ok) {
+        req.completer.completeError(
+          nativeRuntimeStatusToException(
+            rtStatus,
+            operation: 'skein_image_resize_bytes_async',
+          ),
+        );
+        return;
+      }
+      final result = _consumeResult(req.outResultPtr.ref, req.outputFormat);
+      req.completer.complete(result);
+    } catch (error, stackTrace) {
+      req.completer.completeError(error, stackTrace);
+    } finally {
+      pkg_ffi.calloc.free(req.outResultPtr);
+    }
+  }
+
+  /// Resizes/transforms an image asynchronously on Core's shared
+  /// [NativeRuntime] thread pool without blocking the calling Dart isolate.
+  ///
+  /// Throws [NativeRuntimeOverloaded] (HTTP 503) when the bounded queue is full
+  /// or [NativeRuntimeTimeout] (HTTP 504) if [timeout] expires before starting.
+  Future<ResizedImageResult> resizeBytesAsync(
+    Uint8List input, {
+    required NativeRuntime runtime,
+    required int targetWidth,
+    required int targetHeight,
+    required int maxTargetWidth,
+    required int maxTargetHeight,
+    required int maxPixels,
+    required int allowedInputFormats,
+    required ImageFormat outputFormat,
+    required int quality,
+    ImageFit fit = ImageFit.cover,
+    ResizeFilter filter = ResizeFilter.catmullRom,
+    bool withoutEnlargement = false,
+    ImageRotation rotate = ImageRotation.none,
+    bool flipHorizontal = false,
+    bool flipVertical = false,
+    bool grayscale = false,
+    bool allowKeepDimensions = false,
+    bool stripMetadata = true,
+    double blurSigma = 0.0,
+    Duration? timeout,
+  }) {
+    final asyncFn = _resizeBytesAsync;
+    if (asyncFn == null) {
+      throw StateError(
+        'Loaded skein_image_native library does not export '
+        'skein_image_resize_bytes_async. Rebuild the native library.',
+      );
+    }
+    if (input.isEmpty) {
+      throw const UnprocessableEntityException('Image payload is empty.');
+    }
+    final deadlineMs = timeout != null
+        ? DateTime.now().millisecondsSinceEpoch + timeout.inMilliseconds
+        : 0;
+    final inputPtr = pkg_ffi.malloc<ffi.Uint8>(input.length);
+    final paramsPtr = pkg_ffi.calloc<_SkeinResizeParamsStruct>();
+    final outResultPtr = pkg_ffi.calloc<_SkeinImageResultStruct>();
+    final handle = _nextHandle++;
+    final completer = Completer<ResizedImageResult>();
+    _pending[handle] =
+        _PendingImageRequest(completer, outResultPtr, outputFormat);
+
+    try {
+      inputPtr.asTypedList(input.length).setAll(0, input);
+      _fillParams(
+        paramsPtr.ref,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+        maxTargetWidth: maxTargetWidth,
+        maxTargetHeight: maxTargetHeight,
+        maxPixels: maxPixels,
+        allowedInputFormats: allowedInputFormats,
+        outputFormat: outputFormat,
+        quality: quality,
+        fit: fit,
+        filter: filter,
+        withoutEnlargement: withoutEnlargement,
+        rotate: rotate,
+        flipHorizontal: flipHorizontal,
+        flipVertical: flipVertical,
+        grayscale: grayscale,
+        allowKeepDimensions: allowKeepDimensions,
+        stripMetadata: stripMetadata,
+        blurSigma: blurSigma,
+      );
+
+      final rtStatus = asyncFn(
+        runtime.submitPointer,
+        inputPtr,
+        input.length,
+        paramsPtr,
+        outResultPtr,
+        deadlineMs,
+        handle,
+        _ensureAsyncCallback(),
+      );
+      if (rtStatus != SkeinRuntimeStatus.ok) {
+        _pending.remove(handle);
+        _syncKeepAlive();
+        pkg_ffi.calloc.free(outResultPtr);
+        throw nativeRuntimeStatusToException(
+          rtStatus,
+          operation: 'skein_image_resize_bytes_async',
+        );
+      }
+      _syncKeepAlive();
+    } catch (_) {
+      final removed = _pending.remove(handle);
+      _syncKeepAlive();
+      if (removed != null) {
+        pkg_ffi.calloc.free(outResultPtr);
+      }
+      rethrow;
+    } finally {
+      // Rust copied input bytes and params synchronously before returning.
+      pkg_ffi.malloc.free(inputPtr);
+      pkg_ffi.calloc.free(paramsPtr);
+    }
+
+    return completer.future;
   }
 
   /// Resizes/transforms an image directly from a temporary file at [filePath].
