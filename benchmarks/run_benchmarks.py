@@ -16,6 +16,7 @@ import math
 import os
 import platform
 import shutil
+import signal
 import socket
 import statistics
 import subprocess
@@ -324,6 +325,48 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
         else:
             print("[build] SKIP rust-axum (cargo not found)", flush=True)
 
+    # 7. PHP built-in CLI server
+    if want("php-builtin"):
+        if shutil.which("php"):
+            d = SERVERS_DIR / "php_builtin"
+            if (d / "index.php").exists():
+                spec = TargetSpec(
+                    id="php-builtin",
+                    label="Built-in Server (PHP)",
+                    runtime="PHP CLI",
+                    cmd=["php", "-S", "127.0.0.1:{port}", "index.php"],
+                    cwd=d,
+                    binary_path=None,
+                    env_1c={"PHP_CLI_SERVER_WORKERS": "1"},
+                    env_2c={"PHP_CLI_SERVER_WORKERS": "2"},
+                )
+                test1.append(spec)
+                test2.append(spec)
+        else:
+            print("[build] SKIP php-builtin (php not found)", flush=True)
+
+    # 8. Java JDK HttpServer (zero external deps)
+    if want("java-http"):
+        if shutil.which("javac") and shutil.which("java"):
+            d = SERVERS_DIR / "java_http"
+            if (d / "Main.java").exists() and run_build(
+                ["javac", "Main.java"], d, "java-http compile"
+            ):
+                spec = TargetSpec(
+                    id="java-http",
+                    label="HttpServer (Java)",
+                    runtime="JVM",
+                    cmd=["java", "-cp", ".", "Main"],
+                    cwd=d,
+                    binary_path=None,
+                    env_1c={"JAVA_THREADS": "1"},
+                    env_2c={"JAVA_THREADS": "2"},
+                )
+                test1.append(spec)
+                test2.append(spec)
+        else:
+            print("[build] SKIP java-http (javac/java not found)", flush=True)
+
     return test1, test2
 
 
@@ -334,7 +377,8 @@ def start_server(
     env = os.environ.copy()
     env["PORT"] = str(port)
     env.update(extra_env)
-    cmd = wrap_taskset(spec.cmd, cpus)
+    resolved_cmd = [part.format(port=port) for part in spec.cmd]
+    cmd = wrap_taskset(resolved_cmd, cpus)
     t0 = time.perf_counter()
     proc = subprocess.Popen(
         cmd,
@@ -342,6 +386,7 @@ def start_server(
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        start_new_session=(os.name == "posix"),
     )
     deadline = t0 + 15.0
     while time.perf_counter() < deadline:
@@ -366,11 +411,24 @@ def start_server(
 def stop_server(proc: subprocess.Popen[bytes]) -> None:
     if proc.poll() is not None:
         return
-    proc.terminate()
+    if os.name == "posix":
+        try:
+            pgid = os.getpgid(proc.pid)
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+    else:
+        proc.terminate()
     try:
         proc.wait(timeout=3)
     except subprocess.TimeoutExpired:
-        proc.kill()
+        if os.name == "posix":
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                return
+        else:
+            proc.kill()
         proc.wait(timeout=3)
 
 
