@@ -18,6 +18,7 @@ coverage/
 
 # Rust / Cargo
 target/
+packages/*/*/lib/src/native/
 
 # Documentation website (separate repository)
 /website/
