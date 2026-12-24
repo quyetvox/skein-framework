@@ -55,12 +55,11 @@ jobs:
           - packages/plugins/skein_idempotency
           - packages/plugins/skein_sqlite
           - packages/plugins/skein_static
-          - packages/libs/skein_validate
           - packages/libs/skein_cli
           - packages/libs/skein_query_builder
           - packages/libs/skein_webhook
           - packages/hybrid/skein_image
-          - packages/hybrid/skein_hash
+          - packages/hybrid/skein_doc
     defaults:
       run:
         working-directory: ${{ matrix.package }}
@@ -69,16 +68,24 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: ${{ matrix.sdk }}
+      - name: Build and test Rust native library (skein)
+        if: matrix.package == 'packages/core/skein'
+        working-directory: packages/core/skein/native
+        run: |
+          cargo test --locked
+          cargo build --release --locked
       - name: Build and test Rust native library (skein_image)
         if: matrix.package == 'packages/hybrid/skein_image'
         working-directory: packages/hybrid/skein_image/native
         run: |
           cargo test --locked
           cargo build --release --locked
-      - name: Build Rust native library (skein_hash)
-        if: matrix.package == 'packages/hybrid/skein_hash'
-        working-directory: packages/hybrid/skein_hash/native
-        run: cargo build --release --locked
+      - name: Build and test Rust native library (skein_doc)
+        if: matrix.package == 'packages/hybrid/skein_doc'
+        working-directory: packages/hybrid/skein_doc/native
+        run: |
+          cargo test --locked
+          cargo build --release --locked
       - name: Install dependencies
         run: dart pub get
       - name: Check formatting
@@ -87,7 +94,7 @@ jobs:
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Run tests
-        run: dart test
+        run: dart test -j 1
 
   examples:
     runs-on: ubuntu-latest

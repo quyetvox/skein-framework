@@ -160,7 +160,8 @@ class NativeJsonBindings {
       _PickAsyncDart? pickAsyncFn;
       try {
         pickAsyncFn = lib
-            .lookup<ffi.NativeFunction<_PickAsyncNative>>('skein_json_pick_async')
+            .lookup<ffi.NativeFunction<_PickAsyncNative>>(
+                'skein_json_pick_async')
             .asFunction<_PickAsyncDart>();
       } on Object {
         pickAsyncFn = null;

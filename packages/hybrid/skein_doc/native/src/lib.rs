@@ -20,11 +20,8 @@ pub const KIND_EXCEL: u32 = 2;
 pub const KIND_PDF: u32 = 3;
 
 pub type SkeinJobFn = extern "C" fn(ctx: *mut c_void, status: i32);
-pub type SkeinRtSubmitFn = unsafe extern "C" fn(
-    job_fn: Option<SkeinJobFn>,
-    ctx: *mut c_void,
-    deadline_ms: u64,
-) -> i32;
+pub type SkeinRtSubmitFn =
+    unsafe extern "C" fn(job_fn: Option<SkeinJobFn>, ctx: *mut c_void, deadline_ms: u64) -> i32;
 pub type SkeinDocCallbackFn = extern "C" fn(handle: u64, rt_status: i32);
 
 #[repr(C)]
@@ -140,12 +137,17 @@ fn parse_excel_inner(input: &[u8], sheet_index: usize) -> Result<Vec<u8>, i32> {
 }
 
 fn parse_pdf_inner(input: &[u8]) -> Result<Vec<u8>, i32> {
-    let text =
-        pdf_extract::extract_text_from_mem(input).map_err(|_| STATUS_ERR_PARSE_FAILED)?;
+    let text = pdf_extract::extract_text_from_mem(input).map_err(|_| STATUS_ERR_PARSE_FAILED)?;
     Ok(text.into_bytes())
 }
 
-fn parse_dispatch(kind: u32, input: &[u8], arg1: u32, arg2: u32, max_bytes: usize) -> SkeinDocResult {
+fn parse_dispatch(
+    kind: u32,
+    input: &[u8],
+    arg1: u32,
+    arg2: u32,
+    max_bytes: usize,
+) -> SkeinDocResult {
     if let Err(status) = check_size(input.len(), max_bytes) {
         return SkeinDocResult::err(status);
     }
@@ -183,7 +185,13 @@ pub unsafe extern "C" fn skein_doc_csv_to_json(
         } else {
             slice::from_raw_parts(input_ptr, input_len)
         };
-        parse_dispatch(KIND_CSV, input, delimiter as u32, has_header as u32, max_bytes)
+        parse_dispatch(
+            KIND_CSV,
+            input,
+            delimiter as u32,
+            has_header as u32,
+            max_bytes,
+        )
     }))
     .unwrap_or_else(|_| SkeinDocResult::err(STATUS_ERR_PANIC))
 }
@@ -336,11 +344,17 @@ mod tests {
 
     #[test]
     fn invalid_excel_returns_parse_error() {
-        assert_eq!(parse_excel_inner(b"not an excel file", 0), Err(STATUS_ERR_PARSE_FAILED));
+        assert_eq!(
+            parse_excel_inner(b"not an excel file", 0),
+            Err(STATUS_ERR_PARSE_FAILED)
+        );
     }
 
     #[test]
     fn invalid_pdf_returns_parse_error() {
-        assert_eq!(parse_pdf_inner(b"not a pdf file"), Err(STATUS_ERR_PARSE_FAILED));
+        assert_eq!(
+            parse_pdf_inner(b"not a pdf file"),
+            Err(STATUS_ERR_PARSE_FAILED)
+        );
     }
 }

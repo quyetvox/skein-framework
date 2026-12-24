@@ -155,7 +155,8 @@ class NativeHashBindings {
 
   static String? _resolvePath(String? explicitPath, {String? nativeDir}) {
     final fileName = libraryFileName;
-    final legacyFileName = NativeLibraryResolver.fileNameFor('skein_hash_native');
+    final legacyFileName =
+        NativeLibraryResolver.fileNameFor('skein_hash_native');
     return NativeLibraryResolver.tryResolve(
       'skein_runtime',
       explicitPath: explicitPath,
@@ -269,7 +270,8 @@ class NativeHashBindings {
         );
         return;
       }
-      req.completer.complete(Uint8List.fromList(req.outPtr.asTypedList(req.dkLen)));
+      req.completer
+          .complete(Uint8List.fromList(req.outPtr.asTypedList(req.dkLen)));
     } finally {
       pkg_ffi.calloc.free(req.outPtr);
     }

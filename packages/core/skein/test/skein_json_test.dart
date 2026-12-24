@@ -6,7 +6,8 @@ import 'package:skein/skein.dart';
 import 'package:test/test.dart';
 
 class _OrderEvent {
-  _OrderEvent({required this.event, required this.orderId, required this.total});
+  _OrderEvent(
+      {required this.event, required this.orderId, required this.total});
 
   factory _OrderEvent.fromJson(Map<String, Object?> json) {
     final data = json['data'] as Map<String, Object?>;
@@ -45,14 +46,17 @@ void main() {
 
   group('SkeinJson', () {
     test('PL-1: lib/src/json has zero imports of dart:isolate', () {
-      for (final entity in Directory('lib/src/json').listSync(recursive: true)) {
+      for (final entity
+          in Directory('lib/src/json').listSync(recursive: true)) {
         if (entity is File && entity.path.endsWith('.dart')) {
-          expect(entity.readAsStringSync().contains("import 'dart:isolate'"), isFalse);
+          expect(entity.readAsStringSync().contains("import 'dart:isolate'"),
+              isFalse);
         }
       }
     });
 
-    test('pure-Dart fallback pick and decode match expected nested shape', () async {
+    test('pure-Dart fallback pick and decode match expected nested shape',
+        () async {
       final client = SkeinJson(autoLoad: false);
       expect(client.isNative, isFalse);
 

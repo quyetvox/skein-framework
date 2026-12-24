@@ -19,11 +19,8 @@ pub const STATUS_ERR_PANIC: i32 = 5;
 const DEFAULT_MAX_QUEUE: usize = 1024;
 
 pub type SkeinJobFn = extern "C" fn(ctx: *mut c_void, status: i32);
-pub type SkeinRtSubmitFn = unsafe extern "C" fn(
-    job_fn: Option<SkeinJobFn>,
-    ctx: *mut c_void,
-    deadline_ms: u64,
-) -> i32;
+pub type SkeinRtSubmitFn =
+    unsafe extern "C" fn(job_fn: Option<SkeinJobFn>, ctx: *mut c_void, deadline_ms: u64) -> i32;
 
 mod hash_ops;
 mod json_ops;

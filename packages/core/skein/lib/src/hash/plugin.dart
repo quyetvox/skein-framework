@@ -1,4 +1,3 @@
-import '../app.dart';
 import '../container.dart';
 import '../module.dart';
 import 'config.dart';

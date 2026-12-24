@@ -297,11 +297,8 @@ pub unsafe extern "C" fn skein_image_inspect_file(
 }
 
 pub type SkeinJobFn = extern "C" fn(ctx: *mut c_void, status: i32);
-pub type SkeinRtSubmitFn = unsafe extern "C" fn(
-    job_fn: Option<SkeinJobFn>,
-    ctx: *mut c_void,
-    deadline_ms: u64,
-) -> i32;
+pub type SkeinRtSubmitFn =
+    unsafe extern "C" fn(job_fn: Option<SkeinJobFn>, ctx: *mut c_void, deadline_ms: u64) -> i32;
 pub type SkeinImageCallbackFn = extern "C" fn(handle: u64, rt_status: i32);
 
 struct ResizeJobCtx {
@@ -343,6 +340,14 @@ extern "C" fn resize_job_entry(ctx: *mut c_void, rt_status: i32) {
 /// `callback(handle, rt_status)` runs (unless this function returns non-zero
 /// synchronously, in which case `callback` is NOT invoked and the caller must
 /// free `out_result_ptr`).
+///
+/// # Safety
+/// - If non-null, `input_ptr` must be valid for reads of `input_len` bytes.
+/// - `params_ptr` must be valid for reads of one `SkeinResizeParams`.
+/// - `out_result_ptr` must be valid for writes of one `SkeinImageResult` and
+///   remain valid until `callback` completes.
+/// - `submit_fn` and `callback` must be valid function pointers matching the
+///   C ABI contract of `libskein_runtime`.
 #[no_mangle]
 pub unsafe extern "C" fn skein_image_resize_bytes_async(
     submit_fn: Option<SkeinRtSubmitFn>,

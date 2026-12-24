@@ -8,7 +8,8 @@ import 'package:test/test.dart';
 void main() {
   group('skein_hash', () {
     test('PL-1: lib/src/hash has zero imports of dart:isolate', () {
-      for (final entity in Directory('lib/src/hash').listSync(recursive: true)) {
+      for (final entity
+          in Directory('lib/src/hash').listSync(recursive: true)) {
         if (entity is File && entity.path.endsWith('.dart')) {
           final content = entity.readAsStringSync();
           expect(content.contains("import 'dart:isolate'"), isFalse);

@@ -230,7 +230,9 @@ final class NativeLibraryResolver {
     if (ver.contains('arm64') || ver.contains('aarch64')) {
       return 'arm64';
     }
-    if (ver.contains('x64') || ver.contains('x86_64') || ver.contains('amd64')) {
+    if (ver.contains('x64') ||
+        ver.contains('x86_64') ||
+        ver.contains('amd64')) {
       return 'x64';
     }
 

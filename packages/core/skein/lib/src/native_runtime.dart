@@ -9,11 +9,22 @@ const int skeinRuntimeAbiVersion = 1;
 final class SkeinRuntimeStatus {
   const SkeinRuntimeStatus._();
 
+  /// Operation succeeded.
   static const int ok = 0;
+
+  /// Invalid pointers, lengths, or parameters were passed across FFI.
   static const int errInvalidParams = 1;
+
+  /// The bounded runtime queue is full.
   static const int errOverloaded = 2;
+
+  /// The task deadline expired before a worker thread picked it up.
   static const int errTimeout = 3;
+
+  /// The native runtime is stopped or shutting down.
   static const int errShutdown = 4;
+
+  /// An unexpected panic was caught at the FFI boundary.
   static const int errPanic = 5;
 }
 
@@ -55,6 +66,7 @@ class NativeRuntimeOverloaded implements Exception {
     this.message = 'Native runtime queue is full.',
   ]);
 
+  /// Human-readable error message.
   final String message;
 
   @override
@@ -68,6 +80,7 @@ class NativeRuntimeTimeout implements Exception {
     this.message = 'Native runtime task exceeded its deadline.',
   ]);
 
+  /// Human-readable error message.
   final String message;
 
   @override
@@ -81,6 +94,7 @@ class NativeRuntimeShutdown implements Exception {
     this.message = 'Native runtime is not running.',
   ]);
 
+  /// Human-readable error message.
   final String message;
 
   @override
@@ -164,8 +178,7 @@ class NativeRuntime {
     try {
       final lib = ffi.DynamicLibrary.open(resolved);
       final abiFn = lib
-          .lookup<ffi.NativeFunction<_AbiVersionNative>>(
-              'skein_rt_abi_version')
+          .lookup<ffi.NativeFunction<_AbiVersionNative>>('skein_rt_abi_version')
           .asFunction<_AbiVersionDart>();
       if (abiFn() != skeinRuntimeAbiVersion) {
         return null;

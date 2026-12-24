@@ -177,7 +177,8 @@ class NativeDocBindings {
     try {
       final lib = ffi.DynamicLibrary.open(resolved);
       final abiFn = lib
-          .lookup<ffi.NativeFunction<_AbiVersionNative>>('skein_doc_abi_version')
+          .lookup<ffi.NativeFunction<_AbiVersionNative>>(
+              'skein_doc_abi_version')
           .asFunction<_AbiVersionDart>();
       if (abiFn() != _expectedAbiVersion) {
         return null;
@@ -227,7 +228,8 @@ class NativeDocBindings {
         inputPtr.asTypedList(input.length).setAll(0, input);
       }
       return _consumeResult(
-        _csvToJson(inputPtr, input.length, delimiter, hasHeader ? 1 : 0, maxBytes),
+        _csvToJson(
+            inputPtr, input.length, delimiter, hasHeader ? 1 : 0, maxBytes),
       );
     } finally {
       if (input.isNotEmpty) {
