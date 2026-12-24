@@ -69,11 +69,15 @@ jobs:
         with:
           sdk: ${{ matrix.sdk }}
       - name: Build and test Rust native library (skein)
-        if: matrix.package == 'packages/core/skein'
+        if: matrix.package == 'packages/core/skein' || matrix.package == 'packages/hybrid/skein_doc'
         working-directory: packages/core/skein/native
         run: |
           cargo test --locked
           cargo build --release --locked
+      - name: Stage libskein_runtime for package URI resolution
+        if: matrix.package == 'packages/core/skein' || matrix.package == 'packages/hybrid/skein_doc'
+        working-directory: .
+        run: dart run tool/build_native.dart --package skein --unlocked
       - name: Build and test Rust native library (skein_image)
         if: matrix.package == 'packages/hybrid/skein_image'
         working-directory: packages/hybrid/skein_image/native
