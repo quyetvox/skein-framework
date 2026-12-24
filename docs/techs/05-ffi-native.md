@@ -34,6 +34,13 @@ Nguyên tắc: **chậm nhưng an toàn theo mặc định, nhanh khi chủ đ�
 
 Tránh "Dart + Rust nhanh như Rust" vì phần HTTP vẫn chạy bằng Dart. Nên nói: thuần Dart để đơn giản và an toàn; khi cần, cắm module native đã đóng gói và kiểm thử.
 
+## Build & cache local (`tool/build_native.dart`)
+
+- Yêu cầu cài Rust/Cargo trên máy build lần đầu (hoặc khi code Rust thay đổi).
+- Cache theo SHA-256 (`Cargo.toml`, `Cargo.lock`, `build.rs`, `src/*.rs`, target, `rustc`, `RUSTFLAGS`) — không thay đổi thì bỏ qua `cargo build`.
+- **Package framework** (`skein`, `skein_image`, `skein_doc`): stage binary vào `lib/src/native/<platform>/` rồi **tự động xoá `native/target/`** để tiết kiệm ổ đĩa.
+- **Package/plugin tự phát triển** (`--path <dir>`): **giữ nguyên `native/target/`** để rebuild nhanh (người dùng tự xoá nếu muốn).
+
 ## Việc cần làm
 
 Prototype một package native nhỏ (hash hoặc nén bằng Rust qua FFI), benchmark so với bản Dart thuần để đo lợi ích thực tế trước khi cam kết.

@@ -13,12 +13,18 @@ import 'dart:typed_data';
 /// Usage:
 ///   dart run tool/build_native.dart [--package skein_image] [--platform macos-arm64]
 ///       [--target aarch64-apple-darwin] [--force] [--check-only]
+///   dart run tool/build_native.dart --path path/to/my_plugin [--lib-name my_plugin]
+///
+/// Framework packages (`skein`, `skein_image`, `skein_doc`) delete
+/// `native/target/` after staging to save disk space. Custom packages passed
+/// via `--path` keep `native/target/` intact for incremental rebuilds.
 final class NativePackageSpec {
   const NativePackageSpec({
     required this.packageName,
     required this.packageDir,
     required this.cargoLibName,
     required this.outputLibName,
+    this.isFramework = true,
     this.abi = 1,
   });
 
@@ -26,6 +32,7 @@ final class NativePackageSpec {
   final String packageDir;
   final String cargoLibName;
   final String outputLibName;
+  final bool isFramework;
   final int abi;
 }
 
@@ -52,6 +59,8 @@ const List<NativePackageSpec> kNativePackages = <NativePackageSpec>[
 
 Future<void> main(List<String> args) async {
   String? packageFilter;
+  String? customPath;
+  String? customLibName;
   String? platformOverride;
   String? targetTriple;
   var force = false;
@@ -63,6 +72,12 @@ Future<void> main(List<String> args) async {
       case '--package':
         if (i + 1 >= args.length) _fail('Missing value for --package.');
         packageFilter = args[++i];
+      case '--path':
+        if (i + 1 >= args.length) _fail('Missing value for --path.');
+        customPath = args[++i];
+      case '--lib-name':
+        if (i + 1 >= args.length) _fail('Missing value for --lib-name.');
+        customLibName = args[++i];
       case '--platform':
         if (i + 1 >= args.length) _fail('Missing value for --platform.');
         platformOverride = args[++i];
@@ -78,8 +93,11 @@ Future<void> main(List<String> args) async {
       case '--help' || '-h':
         stdout.writeln(
           'Usage: dart run tool/build_native.dart '
-          '[--package name] [--platform os-arch] [--target rust-triple] '
-          '[--force] [--check-only] [--unlocked]',
+          '[--package name | --path dir [--lib-name name]] '
+          '[--platform os-arch] [--target rust-triple] '
+          '[--force] [--check-only] [--unlocked]\n'
+          'Note: Framework packages delete native/target/ after staging; '
+          'custom --path packages keep native/target/.',
         );
         return;
       default:
@@ -87,15 +105,30 @@ Future<void> main(List<String> args) async {
     }
   }
 
+  if (packageFilter != null && customPath != null) {
+    _fail('Cannot use --package and --path together.');
+  }
+  if (customLibName != null && customPath == null) {
+    _fail('--lib-name can only be used with --path.');
+  }
+
   final platform = platformOverride ?? _detectPlatform();
-  final targets = packageFilter == null
-      ? kNativePackages
-      : kNativePackages.where((p) => p.packageName == packageFilter).toList();
-  if (targets.isEmpty) {
-    _fail(
-      'Unknown package "$packageFilter". Known: '
-      '${kNativePackages.map((p) => p.packageName).join(', ')}.',
-    );
+  final List<NativePackageSpec> targets;
+  if (customPath != null) {
+    targets = <NativePackageSpec>[
+      _resolveCustomPackageSpec(customPath, outputLibOverride: customLibName),
+    ];
+  } else if (packageFilter == null) {
+    targets = kNativePackages;
+  } else {
+    targets =
+        kNativePackages.where((p) => p.packageName == packageFilter).toList();
+    if (targets.isEmpty) {
+      _fail(
+        'Unknown package "$packageFilter". Known: '
+        '${kNativePackages.map((p) => p.packageName).join(', ')}.',
+      );
+    }
   }
 
   final rustcVersion = _runCapture('rustc', const ['--version']) ?? 'unknown';
@@ -173,12 +206,77 @@ Future<void> main(List<String> args) async {
       '[ok] ${spec.packageName} -> ${stagedFile.path} '
       '(${stagedFile.lengthSync()} bytes, sha256=${binarySha.substring(0, 12)}...)',
     );
+    if (spec.isFramework) {
+      final targetDir = Directory('${nativeDir.path}/target');
+      if (targetDir.existsSync()) {
+        targetDir.deleteSync(recursive: true);
+        stdout.writeln('[clean] ${spec.packageName} removed ${targetDir.path}');
+      }
+    }
     built++;
   }
 
   stdout.writeln(
     'Done for $platform: $built built, $skipped skipped (${targets.length} total).',
   );
+}
+
+NativePackageSpec _resolveCustomPackageSpec(
+  String rawPath, {
+  String? outputLibOverride,
+}) {
+  final dir = rawPath.endsWith('/') && rawPath.length > 1
+      ? rawPath.substring(0, rawPath.length - 1)
+      : rawPath;
+  final cargoToml = File('$dir/native/Cargo.toml');
+  if (!cargoToml.existsSync()) {
+    _fail('Cargo.toml not found at ${cargoToml.path}');
+  }
+  final cargoLibName = _readCargoLibName(cargoToml);
+  if (cargoLibName == null || cargoLibName.isEmpty) {
+    _fail('Could not determine library name from ${cargoToml.path}');
+  }
+  final pubspec = File('$dir/pubspec.yaml');
+  final packageName =
+      _readPubspecName(pubspec) ?? dir.split(RegExp(r'[/\\]')).last;
+  return NativePackageSpec(
+    packageName: packageName,
+    packageDir: dir,
+    cargoLibName: cargoLibName,
+    outputLibName: outputLibOverride ?? cargoLibName,
+    isFramework: false,
+  );
+}
+
+String? _readCargoLibName(File cargoToml) {
+  String? section;
+  String? libName;
+  String? pkgName;
+  for (final raw in cargoToml.readAsLinesSync()) {
+    final line = raw.split('#').first.trim();
+    if (line.isEmpty) continue;
+    if (line.startsWith('[') && line.endsWith(']')) {
+      section = line.substring(1, line.length - 1).trim();
+      continue;
+    }
+    final match = RegExp(r'^name\s*=\s*"([^"]+)"').firstMatch(line);
+    if (match == null) continue;
+    if (section == 'lib') {
+      libName = match.group(1);
+    } else if (section == 'package') {
+      pkgName = match.group(1);
+    }
+  }
+  return (libName ?? pkgName)?.replaceAll('-', '_');
+}
+
+String? _readPubspecName(File pubspec) {
+  if (!pubspec.existsSync()) return null;
+  for (final raw in pubspec.readAsLinesSync()) {
+    final match = RegExp(r'^name\s*:\s*(\S+)').firstMatch(raw.trim());
+    if (match != null) return match.group(1);
+  }
+  return null;
 }
 
 void _updateManifest(
