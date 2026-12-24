@@ -19,7 +19,6 @@ import 'package:skein_scheduler/skein_scheduler.dart';
 import 'package:skein_sqlite/skein_sqlite.dart';
 import 'package:skein_sse/skein_sse.dart';
 import 'package:skein_storage/skein_storage.dart';
-import 'package:skein_validate/skein_validate.dart';
 import 'package:skein_vector/skein_vector.dart';
 import 'package:skein_webhook/skein_webhook.dart';
 import 'package:skein_ws/skein_ws.dart';
@@ -229,7 +228,7 @@ Future<SkeinApp> buildFullStackApp({
     ],
   );
 
-  // 2. Real SQLite + QueryBuilder (`skein_sqlite` + `skein_query_builder` + `skein_validate`)
+  // 2. Real SQLite + QueryBuilder (`skein_sqlite` + `skein_query_builder` + `skein` Schema)
   final noteSchema = Schema.object({
     'title': Schema.string().min(2).max(100),
   });

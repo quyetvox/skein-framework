@@ -102,14 +102,10 @@ Reproducible cross-framework suite comparing **Skein (Dart AOT + Rust FFI `skein
 
 ## Examples
 
-- [`examples/hello_api`](examples/hello_api) — Minimal Hello API + multi-stage AOT `Dockerfile` (Phase 0)
-- [`examples/in_memory_crud`](examples/in_memory_crud) — In-memory CRUD API with validation & CORS (Phase 1)
-- [`examples/multi_service`](examples/multi_service) — Multi-service DI, `EnvConfig`, health/readiness, graceful shutdown (Phase 2a)
-- [`examples/postgres_crud`](examples/postgres_crud) — PostgreSQL vertical slice CRUD API with transactions (Phase 2b)
-- [`examples/image_resize`](examples/image_resize) — Core `Worker` offload + Rust image resize service & benchmark (Phase 3 / ADR-013)
-- [`examples/media_pipeline`](examples/media_pipeline) — Parallel `skein_image` + `skein_hash` pipeline on the shared Core `Worker` pool
+- [`examples/hello_api`](examples/hello_api) — Minimal Hello API + multi-stage AOT `Dockerfile`
+- [`examples/postgres_crud`](examples/postgres_crud) — PostgreSQL vertical slice CRUD API with DI, health/readiness, transactions & graceful shutdown
 - [`examples/cli_demo`](examples/cli_demo) — File-based routing & full `skein_cli` workflow demo and test suite
-- [`examples/full_stack_demo`](examples/full_stack_demo) — End-to-end app integrating every plugin/lib with real SQLite (`Sqlite3CliDriver`) & disk storage (`LocalDiskStorage`) and full HTTP/WS API tests
+- [`examples/full_stack_demo`](examples/full_stack_demo) — End-to-end app integrating core (built-in JSON/Hash/Validate) and plugins/libs with real SQLite (`Sqlite3CliDriver`) & disk storage (`LocalDiskStorage`) and full HTTP/WS API tests
 
 ## Documentation
 

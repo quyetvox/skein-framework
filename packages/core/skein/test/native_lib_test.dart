@@ -69,5 +69,32 @@ void main() {
         throwsA(isA<StateError>()),
       );
     });
+
+    test('platformCandidates prefers musl before glibc on Alpine Linux', () {
+      expect(
+        NativeLibraryResolver.platformCandidates(
+          os: 'linux',
+          version: '3.5.3 (stable) on "linux_x64"',
+          isMusl: true,
+        ),
+        ['linux-x64-musl', 'linux-x64'],
+      );
+      expect(
+        NativeLibraryResolver.platformCandidates(
+          os: 'linux',
+          version: '3.5.3 (stable) on "linux_arm64"',
+          isMusl: false,
+        ),
+        ['linux-arm64'],
+      );
+      expect(
+        NativeLibraryResolver.platformFor(
+          os: 'linux',
+          version: '3.5.3 (stable) on "linux_x64"',
+          detectMusl: true,
+        ),
+        'linux-x64-musl',
+      );
+    });
   });
 }

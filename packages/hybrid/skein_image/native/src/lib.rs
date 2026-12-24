@@ -39,6 +39,9 @@ pub const STATUS_ERR_INTERNAL: i32 = 16; // HTTP 500
 pub const FORMAT_JPEG: u32 = 1;
 pub const FORMAT_PNG: u32 = 2;
 pub const FORMAT_WEBP: u32 = 4;
+pub const FORMAT_GIF: u32 = 8;
+pub const FORMAT_BMP: u32 = 16;
+pub const FORMAT_TIFF: u32 = 32;
 
 pub const FIT_COVER: u8 = 0;
 pub const FIT_CONTAIN: u8 = 1;
@@ -438,6 +441,9 @@ fn format_to_bit(fmt: ImageFormat) -> Option<u32> {
         ImageFormat::Jpeg => Some(FORMAT_JPEG),
         ImageFormat::Png => Some(FORMAT_PNG),
         ImageFormat::WebP => Some(FORMAT_WEBP),
+        ImageFormat::Gif => Some(FORMAT_GIF),
+        ImageFormat::Bmp => Some(FORMAT_BMP),
+        ImageFormat::Tiff => Some(FORMAT_TIFF),
         _ => None,
     }
 }
@@ -508,6 +514,9 @@ fn resize_bytes_inner(input: &[u8], params: &SkeinResizeParams) -> SkeinImageRes
     if params.output_format != FORMAT_JPEG
         && params.output_format != FORMAT_PNG
         && params.output_format != FORMAT_WEBP
+        && params.output_format != FORMAT_GIF
+        && params.output_format != FORMAT_BMP
+        && params.output_format != FORMAT_TIFF
     {
         return SkeinImageResult::err(STATUS_ERR_UNSUPPORTED_FORMAT);
     }
@@ -788,6 +797,24 @@ fn encode_image(img: &DynamicImage, format: u32, quality: u8) -> Result<Vec<u8>,
                 Ok(encoder.encode(quality as f32).to_vec())
             }
         },
+        FORMAT_GIF => {
+            let mut out = Vec::new();
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Gif)
+                .map_err(|_| STATUS_ERR_ENCODE_FAILED)?;
+            Ok(out)
+        }
+        FORMAT_BMP => {
+            let mut out = Vec::new();
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Bmp)
+                .map_err(|_| STATUS_ERR_ENCODE_FAILED)?;
+            Ok(out)
+        }
+        FORMAT_TIFF => {
+            let mut out = Vec::new();
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Tiff)
+                .map_err(|_| STATUS_ERR_ENCODE_FAILED)?;
+            Ok(out)
+        }
         _ => Err(STATUS_ERR_UNSUPPORTED_FORMAT),
     }
 }
@@ -864,6 +891,27 @@ mod tests {
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..12], b"WEBP");
         unsafe { skein_image_free(res.out_ptr, res.out_len) };
+    }
+
+    #[test]
+    fn encodes_and_detects_gif_bmp_tiff() {
+        let png = make_sample_png(32, 24);
+        for fmt in [FORMAT_GIF, FORMAT_BMP, FORMAT_TIFF] {
+            let mut params = default_params();
+            params.target_width = 16;
+            params.target_height = 12;
+            params.output_format = fmt;
+            params.allowed_input_formats = FORMAT_PNG | FORMAT_GIF | FORMAT_BMP | FORMAT_TIFF;
+            let res = unsafe { skein_image_resize_bytes(png.as_ptr(), png.len(), &params) };
+            assert_eq!(res.status, STATUS_OK, "encode failed for fmt={fmt}");
+            let bytes = unsafe { slice::from_raw_parts(res.out_ptr, res.out_len).to_vec() };
+            unsafe { skein_image_free(res.out_ptr, res.out_len) };
+            let info = inspect_bytes_inner(&bytes, params.allowed_input_formats, 10_000_000);
+            assert_eq!(info.status, STATUS_OK, "inspect failed for fmt={fmt}");
+            assert_eq!(info.format, fmt);
+            assert_eq!(info.width, 16);
+            assert_eq!(info.height, 12);
+        }
     }
 
     #[test]

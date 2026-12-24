@@ -2,12 +2,22 @@
 name = "skein_runtime"
 version = "0.1.0"
 edition = "2021"
-description = "Shared CPU/cgroup-aware bounded thread pool runtime for Skein native plugins"
+description = "Shared CPU/cgroup-aware bounded thread pool runtime with built-in JSON projection and SHA-256/PBKDF2-HMAC-SHA256 for Skein Core"
 publish = false
 
 [lib]
 name = "skein_runtime"
 crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hmac = "0.12"
+pbkdf2 = "0.12"
+serde = "1.0"
+serde_json = { version = "1.0", features = ["raw_value"] }
+sha2 = "0.10"
+
+[target.'cfg(not(windows))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
 
 [profile.release]
 opt-level = 3

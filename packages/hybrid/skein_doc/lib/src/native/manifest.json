@@ -1,0 +1,10 @@
+{
+  "package": "skein_doc",
+  "abi": 1,
+  "library": "skein_doc",
+  "files": {
+    "macos-arm64/libskein_doc.dylib": {
+      "sha256": "89fefa556606ff6d94097119e4a6f62b32c533d570ceaf28dd6eeeb0e7b273a9"
+    }
+  }
+}

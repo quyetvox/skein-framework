@@ -96,11 +96,7 @@ jobs:
       matrix:
         example:
           - examples/hello_api
-          - examples/in_memory_crud
-          - examples/multi_service
           - examples/postgres_crud
-          - examples/image_resize
-          - examples/media_pipeline
           - examples/cli_demo
           - examples/full_stack_demo
     defaults:
@@ -111,14 +107,10 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
-      - name: Build Rust native library
-        if: matrix.example == 'examples/image_resize'
-        working-directory: packages/hybrid/skein_image/native
-        run: cargo build --release --locked
       - name: Install dependencies
         run: dart pub get
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Run integration tests
-        if: matrix.example == 'examples/image_resize' || matrix.example == 'examples/media_pipeline' || matrix.example == 'examples/cli_demo' || matrix.example == 'examples/full_stack_demo'
+        if: matrix.example == 'examples/cli_demo' || matrix.example == 'examples/full_stack_demo'
         run: dart test

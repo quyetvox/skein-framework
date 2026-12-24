@@ -35,7 +35,16 @@ enum ImageFormat {
   png(2, 'image/png', 'png'),
 
   /// WebP (`image/webp`).
-  webp(4, 'image/webp', 'webp');
+  webp(4, 'image/webp', 'webp'),
+
+  /// GIF (`image/gif`).
+  gif(8, 'image/gif', 'gif'),
+
+  /// BMP (`image/bmp`).
+  bmp(16, 'image/bmp', 'bmp'),
+
+  /// TIFF (`image/tiff`).
+  tiff(32, 'image/tiff', 'tiff');
 
   const ImageFormat(this.bit, this.mimeType, this.shortName);
 
@@ -63,6 +72,9 @@ enum ImageFormat {
       1 => ImageFormat.jpeg,
       2 => ImageFormat.png,
       4 => ImageFormat.webp,
+      8 => ImageFormat.gif,
+      16 => ImageFormat.bmp,
+      32 => ImageFormat.tiff,
       _ => throw ArgumentError.value(bit, 'bit', 'Unknown image format bit.'),
     };
   }

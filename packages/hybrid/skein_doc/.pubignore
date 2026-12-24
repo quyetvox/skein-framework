@@ -1,0 +1,5 @@
+# Exclude Rust build artifacts from pub.dev package tarballs while keeping
+# prebuilt binaries under lib/src/native/<platform>/.
+native/target/
+native/.build-cache/
+lib/src/native/*/*.sha256

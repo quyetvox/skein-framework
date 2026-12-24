@@ -363,6 +363,7 @@ class NativeImageLibrary {
       explicitPath: explicitPath,
       nativeDir: nativeDir,
       envOverrideKey: 'SKEIN_IMAGE_LIB_PATH',
+      packageName: 'skein_image',
       devFallbacks: <String>[
         'native/target/release/$libraryFileName',
         'native/target/debug/$libraryFileName',
@@ -384,6 +385,7 @@ class NativeImageLibrary {
       explicitPath: explicitPath,
       nativeDir: nativeDir,
       envOverrideKey: 'SKEIN_IMAGE_LIB_PATH',
+      packageName: 'skein_image',
       devFallbacks: <String>[
         'native/target/release/$libraryFileName',
         'native/target/debug/$libraryFileName',

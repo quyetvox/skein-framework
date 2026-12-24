@@ -8,5 +8,3 @@ environment:
 dependencies:
   skein:
     path: ../../../packages/core/skein
-  skein_hash:
-    path: ../../../packages/hybrid/skein_hash

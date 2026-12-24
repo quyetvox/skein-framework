@@ -42,8 +42,6 @@ dependencies:
     path: ../../packages/plugins/skein_sse
   skein_storage:
     path: ../../packages/plugins/skein_storage
-  skein_validate:
-    path: ../../packages/libs/skein_validate
   skein_vector:
     path: ../../packages/plugins/skein_vector
   skein_webhook:

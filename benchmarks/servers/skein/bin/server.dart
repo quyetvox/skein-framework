@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:skein/skein.dart';
-import 'package:skein_hash/skein_hash.dart';
 
 const int _maxBodyBytes = 1024 * 1024;
 const int _defaultIterations = 20000;

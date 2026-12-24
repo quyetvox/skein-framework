@@ -315,31 +315,12 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
             else:
                 print("[build] WARNING: libskein_runtime not built (sync fallback)", flush=True)
 
-            hash_native_dir = ROOT.parent / "packages" / "hybrid" / "skein_hash" / "native"
-            lib_name = (
-                "libskein_hash_native.dylib"
-                if platform.system() == "Darwin"
-                else "skein_hash_native.dll"
-                if platform.system() == "Windows"
-                else "libskein_hash_native.so"
-            )
-            hash_lib_path = hash_native_dir / "target" / "release" / lib_name
-            hash_native_ok = False
-            if shutil.which("cargo") and hash_native_dir.exists():
-                hash_native_ok = run_build(
-                    ["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI (sha2-asm)"
-                ) and hash_lib_path.exists()
-            if hash_native_ok:
-                print(f"[build] skein_hash backend: NATIVE sha2-asm ({hash_lib_path})", flush=True)
-            else:
-                print("[build] WARNING: skein_hash backend falling back to PURE DART!", flush=True)
-
             hash_env = (
                 {
-                    "SKEIN_HASH_NATIVE_LIB": str(hash_lib_path),
+                    "SKEIN_HASH_NATIVE_LIB": str(rt_lib_path),
                     "SKEIN_HASH_BACKEND": "native",
                 }
-                if hash_native_ok
+                if rt_ok
                 else {"SKEIN_HASH_BACKEND": "dart"}
             )
             if rt_ok:

@@ -148,6 +148,7 @@ class NativeRuntime {
       explicitPath: libraryPath,
       nativeDir: nativeDir,
       envOverrideKey: 'SKEIN_RUNTIME_NATIVE_LIB',
+      packageName: 'skein',
       devFallbacks: <String>[
         'native/target/release/$fileName',
         'packages/core/skein/native/target/release/$fileName',
