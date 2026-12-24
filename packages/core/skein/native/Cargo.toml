@@ -25,3 +25,7 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 panic = "unwind"
+
+[lints.clippy]
+missing_safety_doc = "deny"
+doc_lazy_continuation = "deny"

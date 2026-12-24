@@ -58,6 +58,12 @@ jobs:
         shell: bash
         run: |
           pkg="${{ matrix.package }}"
+          case "$pkg" in
+            skein) echo "pkg_dir=packages/core/skein" >> "$GITHUB_OUTPUT" ;;
+            skein_image) echo "pkg_dir=packages/hybrid/skein_image" >> "$GITHUB_OUTPUT" ;;
+            skein_doc) echo "pkg_dir=packages/hybrid/skein_doc" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unknown package: $pkg" >&2; exit 1 ;;
+          esac
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             req="${{ inputs.package }}"
             if [[ "$req" == "all" || "$req" == "$pkg" ]]; then
@@ -115,9 +121,9 @@ jobs:
         with:
           name: native-${{ matrix.package }}-${{ matrix.platform }}
           path: |
-            packages/*/skein*/lib/src/native/${{ matrix.platform }}/*.so
-            packages/*/skein*/lib/src/native/${{ matrix.platform }}/*.dylib
-            packages/*/skein*/lib/src/native/${{ matrix.platform }}/*.dll
+            ${{ steps.filter.outputs.pkg_dir }}/lib/src/native/${{ matrix.platform }}/*.so
+            ${{ steps.filter.outputs.pkg_dir }}/lib/src/native/${{ matrix.platform }}/*.dylib
+            ${{ steps.filter.outputs.pkg_dir }}/lib/src/native/${{ matrix.platform }}/*.dll
           if-no-files-found: error
 
   release:
@@ -173,6 +179,13 @@ jobs:
           manifest = {"version": 1, "plugins": plugins}
           (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PY
+
+      - name: Upload combined release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-release-bundle
+          path: release_assets/*
+          if-no-files-found: error
 
       - name: Upload assets to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
