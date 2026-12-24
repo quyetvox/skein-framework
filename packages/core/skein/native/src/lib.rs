@@ -93,12 +93,18 @@ pub fn parse_cgroup_v1_quota(quota_str: &str, period_str: &str) -> Option<usize>
     Some((cpus as usize).max(1))
 }
 
+/// Reserves one CPU for the Dart HTTP event loop when auto-sizing:
+/// `max(1, cpus - 1)`.
+pub fn auto_threads_for_cpus(cpus: usize) -> usize {
+    cpus.saturating_sub(1).max(1)
+}
+
 /// Detects the effective CPU thread count for the shared native pool:
 /// 1. Explicit `override_threads > 0`
 /// 2. `SKEIN_NATIVE_THREADS` env var (`>= 1`)
-/// 3. cgroup v2 `/sys/fs/cgroup/cpu.max`
-/// 4. cgroup v1 `/sys/fs/cgroup/cpu/cpu.cfs_quota_us` + `cpu.cfs_period_us`
-/// 5. `std::thread::available_parallelism()`
+/// 3. cgroup v2 `/sys/fs/cgroup/cpu.max` (`max(1, cpus - 1)`)
+/// 4. cgroup v1 `/sys/fs/cgroup/cpu/cpu.cfs_quota_us` + `cpu.cfs_period_us` (`max(1, cpus - 1)`)
+/// 5. `std::thread::available_parallelism()` (`max(1, cpus - 1)`)
 /// Always returns at least `1`.
 pub fn detect_thread_count(override_threads: u32) -> usize {
     if override_threads > 0 {
@@ -113,7 +119,7 @@ pub fn detect_thread_count(override_threads: u32) -> usize {
     }
     if let Ok(content) = fs::read_to_string("/sys/fs/cgroup/cpu.max") {
         if let Some(cpus) = parse_cgroup_v2_cpu_max(&content) {
-            return cpus;
+            return auto_threads_for_cpus(cpus);
         }
     }
     if let (Ok(quota), Ok(period)) = (
@@ -121,13 +127,13 @@ pub fn detect_thread_count(override_threads: u32) -> usize {
         fs::read_to_string("/sys/fs/cgroup/cpu/cpu.cfs_period_us"),
     ) {
         if let Some(cpus) = parse_cgroup_v1_quota(&quota, &period) {
-            return cpus;
+            return auto_threads_for_cpus(cpus);
         }
     }
-    thread::available_parallelism()
+    let cpus = thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(1)
-        .max(1)
+        .unwrap_or(1);
+    auto_threads_for_cpus(cpus)
 }
 
 fn run_job(job: Job, status: i32) {
@@ -423,6 +429,15 @@ mod tests {
         assert_eq!(parse_cgroup_v1_quota("50000", "100000"), Some(1));
         assert_eq!(parse_cgroup_v1_quota("250000", "100000"), Some(3));
         assert_eq!(parse_cgroup_v1_quota("100000", "0"), None);
+    }
+
+    #[test]
+    fn auto_threads_reserves_one_cpu_for_event_loop() {
+        assert_eq!(auto_threads_for_cpus(0), 1);
+        assert_eq!(auto_threads_for_cpus(1), 1);
+        assert_eq!(auto_threads_for_cpus(2), 1);
+        assert_eq!(auto_threads_for_cpus(4), 3);
+        assert_eq!(auto_threads_for_cpus(8), 7);
     }
 
     #[test]

@@ -91,6 +91,185 @@ def read_rss_mib(pid: int) -> float:
     return 0.0
 
 
+def read_host_cpu_ticks() -> dict[str, int] | None:
+    """Read aggregate CPU ticks from Linux /proc/stat."""
+    stat_path = Path("/proc/stat")
+    if not stat_path.exists():
+        return None
+    try:
+        first = stat_path.read_text().splitlines()[0]
+        parts = first.split()
+        if parts[0] != "cpu" or len(parts) < 8:
+            return None
+        vals = [int(x) for x in parts[1:]]
+        while len(vals) < 8:
+            vals.append(0)
+        return {
+            "user": vals[0],
+            "nice": vals[1],
+            "system": vals[2],
+            "idle": vals[3],
+            "iowait": vals[4],
+            "irq": vals[5],
+            "softirq": vals[6],
+            "steal": vals[7],
+        }
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def read_proc_cpu_ticks(pid: int) -> int | None:
+    """Read utime + stime ticks for pid from Linux /proc/<pid>/stat."""
+    stat_path = Path(f"/proc/{pid}/stat")
+    if not stat_path.exists():
+        return None
+    try:
+        raw = stat_path.read_text()
+        end = raw.rfind(")")
+        if end < 0:
+            return None
+        fields = raw[end + 2 :].split()
+        # After '(comm) ', index 11 is utime, index 12 is stime.
+        return int(fields[11]) + int(fields[12])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def read_proc_ctxt_switches(pid: int) -> tuple[int, int] | None:
+    """Read (voluntary, nonvoluntary) context switches from Linux /proc/<pid>/status."""
+    status_path = Path(f"/proc/{pid}/status")
+    if not status_path.exists():
+        return None
+    vol = 0
+    nonvol = 0
+    try:
+        for line in status_path.read_text().splitlines():
+            if line.startswith("voluntary_ctxt_switches:"):
+                vol = int(line.split()[1])
+            elif line.startswith("nonvoluntary_ctxt_switches:"):
+                nonvol = int(line.split()[1])
+        return vol, nonvol
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def read_cgroup_cpu_stat() -> tuple[int, int] | None:
+    """Read (nr_throttled, throttled_usec) from cgroup v2 /sys/fs/cgroup/cpu.stat."""
+    cg_path = Path("/sys/fs/cgroup/cpu.stat")
+    if not cg_path.exists():
+        return None
+    nr = 0
+    usec = 0
+    try:
+        for line in cg_path.read_text().splitlines():
+            if line.startswith("nr_throttled "):
+                nr = int(line.split()[1])
+            elif line.startswith("throttled_usec "):
+                usec = int(line.split()[1])
+        return nr, usec
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def clock_ticks_per_sec() -> int:
+    try:
+        return int(os.sysconf("SC_CLK_TCK"))
+    except (AttributeError, ValueError, OSError):
+        return 100
+
+
+class SystemTelemetrySampler:
+    """Samples Linux /proc and cgroup telemetry at 1s intervals without blocking requests."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.clk_tck = clock_ticks_per_sec()
+        self.samples: dict[int, dict[str, Any]] = {}
+        self.peak_rss = read_rss_mib(pid)
+        self._prev_host = read_host_cpu_ticks()
+        self._prev_proc = read_proc_cpu_ticks(pid)
+        self._prev_ctxt = read_proc_ctxt_switches(pid)
+        self._prev_cg = read_cgroup_cpu_stat()
+        self._prev_wall = time.perf_counter()
+
+    def sample(self, sec: int) -> None:
+        now_perf = time.perf_counter()
+        dt = max(1e-3, now_perf - self._prev_wall)
+        epoch = round(time.time(), 3)
+        rss = read_rss_mib(self.pid)
+        if rss > self.peak_rss:
+            self.peak_rss = rss
+
+        entry: dict[str, Any] = {
+            "epochSec": epoch,
+            "rssMib": round(rss, 2),
+            "serverCpuPct": None,
+            "hostBusyPct": None,
+            "hostStealPct": None,
+            "hostIowaitPct": None,
+            "volCtxt": None,
+            "nonvolCtxt": None,
+            "cgThrottled": None,
+            "cgThrottledMs": None,
+        }
+
+        cur_host = read_host_cpu_ticks()
+        if cur_host and self._prev_host:
+            deltas = {k: max(0, cur_host[k] - self._prev_host[k]) for k in cur_host}
+            total = sum(deltas.values())
+            if total > 0:
+                busy = total - deltas["idle"] - deltas["iowait"]
+                entry["hostBusyPct"] = round(busy * 100.0 / total, 1)
+                entry["hostStealPct"] = round(deltas["steal"] * 100.0 / total, 2)
+                entry["hostIowaitPct"] = round(deltas["iowait"] * 100.0 / total, 2)
+        self._prev_host = cur_host
+
+        cur_proc = read_proc_cpu_ticks(self.pid)
+        if cur_proc is not None and self._prev_proc is not None:
+            proc_delta = max(0, cur_proc - self._prev_proc)
+            entry["serverCpuPct"] = round((proc_delta / self.clk_tck) / dt * 100.0, 1)
+        self._prev_proc = cur_proc
+
+        cur_ctxt = read_proc_ctxt_switches(self.pid)
+        if cur_ctxt and self._prev_ctxt:
+            entry["volCtxt"] = max(0, cur_ctxt[0] - self._prev_ctxt[0])
+            entry["nonvolCtxt"] = max(0, cur_ctxt[1] - self._prev_ctxt[1])
+        self._prev_ctxt = cur_ctxt
+
+        cur_cg = read_cgroup_cpu_stat()
+        if cur_cg and self._prev_cg:
+            entry["cgThrottled"] = max(0, cur_cg[0] - self._prev_cg[0])
+            entry["cgThrottledMs"] = round(max(0, cur_cg[1] - self._prev_cg[1]) / 1000.0, 2)
+        self._prev_cg = cur_cg
+
+        self._prev_wall = now_perf
+        self.samples[sec] = entry
+
+
+def set_client_affinity(cpus: set[int]) -> set[int] | None:
+    """Pin current Python load generator process to `cpus` on Linux if supported."""
+    if not hasattr(os, "sched_setaffinity") or not hasattr(os, "sched_getaffinity"):
+        return None
+    try:
+        prev = set(os.sched_getaffinity(0))
+        target = cpus & prev
+        if not target:
+            return None
+        os.sched_setaffinity(0, target)
+        return prev
+    except OSError:
+        return None
+
+
+def restore_client_affinity(prev: set[int] | None) -> None:
+    if prev is None or not hasattr(os, "sched_setaffinity"):
+        return
+    try:
+        os.sched_setaffinity(0, prev)
+    except OSError:
+        pass
+
+
 def wrap_taskset(cmd: list[str], cpus: str) -> list[str]:
     if shutil.which("taskset") and platform.system() == "Linux":
         return ["taskset", "-c", cpus, *cmd]
@@ -115,7 +294,7 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
     test2: list[TargetSpec] = []
 
     # 1. Skein (Dart AOT + libskein_runtime async thread pool + Rust FFI skein_hash)
-    if want("skein") or want("skein-rt1"):
+    if want("skein") or want("skein-rt1") or want("skein-rt2"):
         if shutil.which("dart"):
             rt_native_dir = ROOT.parent / "packages" / "core" / "skein" / "native"
             rt_lib_name = (
@@ -148,10 +327,10 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
             hash_native_ok = False
             if shutil.which("cargo") and hash_native_dir.exists():
                 hash_native_ok = run_build(
-                    ["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI"
+                    ["cargo", "build", "--release"], hash_native_dir, "skein_hash Rust FFI (sha2-asm)"
                 ) and hash_lib_path.exists()
             if hash_native_ok:
-                print(f"[build] skein_hash backend: NATIVE ({hash_lib_path})", flush=True)
+                print(f"[build] skein_hash backend: NATIVE sha2-asm ({hash_lib_path})", flush=True)
             else:
                 print("[build] WARNING: skein_hash backend falling back to PURE DART!", flush=True)
 
@@ -166,9 +345,9 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
             if rt_ok:
                 hash_env["SKEIN_RUNTIME_LIB"] = str(rt_lib_path)
             backend_tag = (
-                "Async Rust FFI"
+                "Async Rust FFI, sha2-asm"
                 if (hash_native_ok and rt_ok)
-                else "Sync Rust FFI"
+                else "Sync Rust FFI, sha2-asm"
                 if hash_native_ok
                 else "Pure Dart"
             )
@@ -181,6 +360,8 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                 "skein AOT",
             ):
                 if want("skein"):
+                    # Leave SKEIN_NATIVE_THREADS unset so libskein_runtime uses its
+                    # CPU/cgroup-aware default: max(1, cpus - 1).
                     spec_auto = TargetSpec(
                         id="skein",
                         label=f"Skein (Dart AOT, {backend_tag}, auto)",
@@ -188,12 +369,26 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
                         cmd=[str(bin_path)],
                         cwd=d,
                         binary_path=bin_path,
-                        env_1c={"SKEIN_NATIVE_THREADS": "1", **hash_env},
-                        env_2c={"SKEIN_NATIVE_THREADS": "2", **hash_env},
+                        env_1c=dict(hash_env),
+                        env_2c=dict(hash_env),
                     )
                     test1.append(spec_auto)
                     test2.append(spec_auto)
-                if want("skein") or want("skein-rt1"):
+                if want("skein") or want("skein-rt2"):
+                    # Explicit 2-thread override to compare against auto=max(1, cpus - 1) on 2 vCPU.
+                    test2.append(
+                        TargetSpec(
+                            id="skein-rt2",
+                            label=f"Skein (Dart AOT, {backend_tag}, 2 threads)",
+                            runtime="Dart AOT",
+                            cmd=[str(bin_path)],
+                            cwd=d,
+                            binary_path=bin_path,
+                            env_1c={"SKEIN_NATIVE_THREADS": "1", **hash_env},
+                            env_2c={"SKEIN_NATIVE_THREADS": "2", **hash_env},
+                        )
+                    )
+                if want("skein-rt1"):
                     test2.append(
                         TargetSpec(
                             id="skein-rt1",
@@ -312,7 +507,7 @@ def build_targets(selected: set[str] | None) -> tuple[list[TargetSpec], list[Tar
             if run_build(["cargo", "build", "--release"], d, "rust-axum build"):
                 spec = TargetSpec(
                     id="rust-axum",
-                    label="Axum (Rust)",
+                    label="Axum (Rust, sha2-asm)",
                     runtime="Rust release",
                     cmd=[str(bin_path)],
                     cwd=d,
@@ -436,21 +631,22 @@ def run_test1_once(
     port: int, pid: int, ramp_sec: int, steady_sec: int, concurrency: int
 ) -> dict[str, Any]:
     total_sec = ramp_sec + steady_sec
-    stop_at = time.perf_counter() + total_sec
     start_at = time.perf_counter()
+    stop_at = start_at + total_sec
+    run_start_epoch = round(time.time(), 3)
 
     lock = threading.Lock()
     buckets: dict[int, list[float]] = {s: [] for s in range(total_sec)}
     bucket_errors: dict[int, int] = {s: 0 for s in range(total_sec)}
-    peak_rss = read_rss_mib(pid)
+    sampler = SystemTelemetrySampler(pid)
 
-    def rss_sampler() -> None:
-        nonlocal peak_rss
-        while time.perf_counter() < stop_at:
-            rss = read_rss_mib(pid)
-            if rss > peak_rss:
-                peak_rss = rss
-            time.sleep(0.25)
+    def telemetry_loop() -> None:
+        for s in range(total_sec):
+            target = start_at + s + 1.0
+            sleep_for = target - time.perf_counter()
+            if sleep_for > 0:
+                time.sleep(sleep_for)
+            sampler.sample(s)
 
     def worker(worker_id: int) -> None:
         conn: http.client.HTTPConnection | None = None
@@ -498,14 +694,14 @@ def run_test1_once(
             except Exception:
                 pass
 
-    rss_t = threading.Thread(target=rss_sampler, daemon=True)
-    rss_t.start()
+    tel_t = threading.Thread(target=telemetry_loop, daemon=True)
+    tel_t.start()
     threads = [threading.Thread(target=worker, args=(idx,)) for idx in range(concurrency)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    rss_t.join(timeout=1.0)
+    tel_t.join(timeout=2.0)
 
     ramp_lats: list[float] = []
     steady_lats: list[float] = []
@@ -516,6 +712,7 @@ def run_test1_once(
     for s in range(total_sec):
         lats = buckets[s]
         errs = bucket_errors[s]
+        tel = sampler.samples.get(s, {"epochSec": round(run_start_epoch + s + 1.0, 3)})
         per_second.append(
             {
                 "sec": s,
@@ -524,6 +721,7 @@ def run_test1_once(
                 "p50Ms": round(percentile(lats, 0.50), 3),
                 "p95Ms": round(percentile(lats, 0.95), 3),
                 "p99Ms": round(percentile(lats, 0.99), 3),
+                **tel,
             }
         )
         if s < ramp_sec:
@@ -534,6 +732,7 @@ def run_test1_once(
             steady_errs += errs
 
     return {
+        "startEpochSec": run_start_epoch,
         "ramp": {
             "rps": round(len(ramp_lats) / max(1, ramp_sec), 1),
             "requests": len(ramp_lats),
@@ -550,7 +749,7 @@ def run_test1_once(
             "p95Ms": round(percentile(steady_lats, 0.95), 3),
             "p99Ms": round(percentile(steady_lats, 0.99), 3),
         },
-        "peakRssMib": round(peak_rss, 2),
+        "peakRssMib": round(sampler.peak_rss, 2),
         "perSecond": per_second,
     }
 
@@ -558,21 +757,25 @@ def run_test1_once(
 def run_test2_once(
     port: int, pid: int, duration_sec: int, hash_concurrency: int, probe_interval_ms: int
 ) -> dict[str, Any]:
-    stop_at = time.perf_counter() + duration_sec
+    start_at = time.perf_counter()
+    stop_at = start_at + duration_sec
+    run_start_epoch = round(time.time(), 3)
     lock = threading.Lock()
     hash_lats: list[float] = []
     hash_errors = 0
     probe_lats: list[float] = []
     probe_errors = 0
-    peak_rss = read_rss_mib(pid)
+    hash_buckets: dict[int, int] = {s: 0 for s in range(duration_sec)}
+    probe_buckets: dict[int, list[float]] = {s: [] for s in range(duration_sec)}
+    sampler = SystemTelemetrySampler(pid)
 
-    def rss_sampler() -> None:
-        nonlocal peak_rss
-        while time.perf_counter() < stop_at:
-            rss = read_rss_mib(pid)
-            if rss > peak_rss:
-                peak_rss = rss
-            time.sleep(0.25)
+    def telemetry_loop() -> None:
+        for s in range(duration_sec):
+            target = start_at + s + 1.0
+            sleep_for = target - time.perf_counter()
+            if sleep_for > 0:
+                time.sleep(sleep_for)
+            sampler.sample(s)
 
     def hash_worker() -> None:
         nonlocal hash_errors
@@ -596,9 +799,11 @@ def run_test2_once(
                     conn = None
                 ok = False
             lat_ms = (time.perf_counter() - t0) * 1000.0
+            sec = min(duration_sec - 1, max(0, int(t0 - start_at)))
             with lock:
                 if ok:
                     hash_lats.append(lat_ms)
+                    hash_buckets[sec] += 1
                 else:
                     hash_errors += 1
         if conn is not None:
@@ -623,29 +828,45 @@ def run_test2_once(
             except Exception:
                 ok = False
             lat_ms = (time.perf_counter() - t0) * 1000.0
+            sec = min(duration_sec - 1, max(0, int(t0 - start_at)))
             with lock:
                 if ok:
                     probe_lats.append(lat_ms)
+                    probe_buckets[sec].append(lat_ms)
                 else:
                     probe_errors += 1
             elapsed = time.perf_counter() - t0
             if elapsed < interval:
                 time.sleep(interval - elapsed)
 
-    rss_t = threading.Thread(target=rss_sampler, daemon=True)
+    tel_t = threading.Thread(target=telemetry_loop, daemon=True)
     probe_t = threading.Thread(target=health_probe)
     hash_ts = [threading.Thread(target=hash_worker) for _ in range(hash_concurrency)]
 
-    rss_t.start()
+    tel_t.start()
     probe_t.start()
     for t in hash_ts:
         t.start()
     for t in hash_ts:
         t.join()
     probe_t.join()
-    rss_t.join(timeout=1.0)
+    tel_t.join(timeout=2.0)
+
+    per_second: list[dict[str, Any]] = []
+    for s in range(duration_sec):
+        p_lats = probe_buckets[s]
+        tel = sampler.samples.get(s, {"epochSec": round(run_start_epoch + s + 1.0, 3)})
+        per_second.append(
+            {
+                "sec": s,
+                "hashRps": hash_buckets[s],
+                "healthzP95Ms": round(percentile(p_lats, 0.95), 3),
+                **tel,
+            }
+        )
 
     return {
+        "startEpochSec": run_start_epoch,
         "hashRps": round(len(hash_lats) / max(1, duration_sec), 2),
         "hashRequests": len(hash_lats),
         "hashErrors": hash_errors,
@@ -657,12 +878,146 @@ def run_test2_once(
         "healthzP95Ms": round(percentile(probe_lats, 0.95), 3),
         "healthzP99Ms": round(percentile(probe_lats, 0.99), 3),
         "healthzMaxMs": round(max(probe_lats) if probe_lats else 0.0, 3),
-        "peakRssMib": round(peak_rss, 2),
+        "peakRssMib": round(sampler.peak_rss, 2),
+        "perSecond": per_second,
     }
 
 
 def med(items: list[float]) -> float:
     return round(float(statistics.median(items)), 2) if items else 0.0
+
+
+def opt_med(rows: list[dict[str, Any]], key: str) -> float | None:
+    vals = [float(r[key]) for r in rows if r.get(key) is not None]
+    return round(float(statistics.median(vals)), 2) if vals else None
+
+
+def find_dip_clusters(secs: list[int]) -> list[list[int]]:
+    if not secs:
+        return []
+    ordered = sorted(secs)
+    clusters: list[list[int]] = [[ordered[0]]]
+    for s in ordered[1:]:
+        if s <= clusters[-1][-1] + 1:
+            clusters[-1].append(s)
+        else:
+            clusters.append([s])
+    return clusters
+
+
+def analyze_dips(test1_results: list[dict[str, Any]], ramp_sec: int) -> list[dict[str, Any]]:
+    """Detect steady-state RPS dips (<85% of median) and classify likely root causes."""
+    diagnostics: list[dict[str, Any]] = []
+    for row in test1_results:
+        for run_idx, run in enumerate(row.get("runs", [])):
+            steady = [p for p in run.get("perSecond", []) if p["sec"] >= ramp_sec]
+            if not steady:
+                continue
+            med_rps = float(statistics.median([p["rps"] for p in steady]))
+            if med_rps <= 0:
+                continue
+            threshold = med_rps * 0.85
+            normal = [p for p in steady if p["rps"] >= threshold]
+            dips = [p for p in steady if p["rps"] < threshold]
+            if not dips:
+                diagnostics.append(
+                    {
+                        "id": row["id"],
+                        "label": row["label"],
+                        "run": run_idx + 1,
+                        "steadyMedianRps": round(med_rps, 1),
+                        "dipSeconds": [],
+                        "dipClusters": [],
+                        "estPeriodSec": None,
+                        "diagnosis": "stable",
+                        "normal": {
+                            "rps": opt_med(normal, "rps"),
+                            "p50Ms": opt_med(normal, "p50Ms"),
+                            "p99Ms": opt_med(normal, "p99Ms"),
+                            "serverCpuPct": opt_med(normal, "serverCpuPct"),
+                            "hostBusyPct": opt_med(normal, "hostBusyPct"),
+                            "hostStealPct": opt_med(normal, "hostStealPct"),
+                            "nonvolCtxt": opt_med(normal, "nonvolCtxt"),
+                            "cgThrottledMs": opt_med(normal, "cgThrottledMs"),
+                        },
+                        "dip": None,
+                    }
+                )
+                continue
+
+            clusters = find_dip_clusters([p["sec"] for p in dips])
+            starts = [c[0] for c in clusters]
+            gaps = [starts[i + 1] - starts[i] for i in range(len(starts) - 1)]
+            est_period = round(float(statistics.median(gaps)), 1) if gaps else None
+
+            n_stats = {
+                "rps": opt_med(normal, "rps"),
+                "p50Ms": opt_med(normal, "p50Ms"),
+                "p99Ms": opt_med(normal, "p99Ms"),
+                "serverCpuPct": opt_med(normal, "serverCpuPct"),
+                "hostBusyPct": opt_med(normal, "hostBusyPct"),
+                "hostStealPct": opt_med(normal, "hostStealPct"),
+                "nonvolCtxt": opt_med(normal, "nonvolCtxt"),
+                "cgThrottledMs": opt_med(normal, "cgThrottledMs"),
+            }
+            d_stats = {
+                "rps": opt_med(dips, "rps"),
+                "p50Ms": opt_med(dips, "p50Ms"),
+                "p99Ms": opt_med(dips, "p99Ms"),
+                "serverCpuPct": opt_med(dips, "serverCpuPct"),
+                "hostBusyPct": opt_med(dips, "hostBusyPct"),
+                "hostStealPct": opt_med(dips, "hostStealPct"),
+                "nonvolCtxt": opt_med(dips, "nonvolCtxt"),
+                "cgThrottledMs": opt_med(dips, "cgThrottledMs"),
+            }
+
+            diagnosis = "mixed_or_unknown"
+            if d_stats["cgThrottledMs"] is not None and d_stats["cgThrottledMs"] >= 20.0:
+                diagnosis = "cgroup_cpu_throttle"
+            elif (
+                d_stats["hostStealPct"] is not None
+                and n_stats["hostStealPct"] is not None
+                and d_stats["hostStealPct"] >= n_stats["hostStealPct"] + 3.0
+            ):
+                diagnosis = "hypervisor_cpu_steal"
+            elif (
+                d_stats["p99Ms"] is not None
+                and n_stats["p99Ms"] is not None
+                and d_stats["p50Ms"] is not None
+                and n_stats["p50Ms"] is not None
+                and n_stats["p99Ms"] > 0
+                and n_stats["p50Ms"] > 0
+                and d_stats["p99Ms"] >= n_stats["p99Ms"] * 2.5
+                and d_stats["p50Ms"] < n_stats["p50Ms"] * 1.2
+            ):
+                diagnosis = "gc_or_tail_pause"
+            elif (
+                d_stats["p50Ms"] is not None
+                and n_stats["p50Ms"] is not None
+                and n_stats["p50Ms"] > 0
+                and d_stats["p50Ms"] >= n_stats["p50Ms"] * 1.25
+            ):
+                diagnosis = "uniform_cpu_slowdown"
+
+            diagnostics.append(
+                {
+                    "id": row["id"],
+                    "label": row["label"],
+                    "run": run_idx + 1,
+                    "steadyMedianRps": round(med_rps, 1),
+                    "dipSeconds": [p["sec"] for p in dips],
+                    "dipClusters": clusters,
+                    "estPeriodSec": est_period,
+                    "diagnosis": diagnosis,
+                    "normal": n_stats,
+                    "dip": d_stats,
+                }
+            )
+    return diagnostics
+
+
+def fmt_opt(val: float | None, suffix: str = "") -> str:
+    return f"{val:.1f}{suffix}" if val is not None else "n/a"
 
 
 def generate_report(data: dict[str, Any]) -> str:
@@ -672,10 +1027,10 @@ def generate_report(data: dict[str, Any]) -> str:
         "",
         f"- **Date:** {meta['timestamp']}",
         f"- **Platform:** `{meta['system']} {meta['release']} ({meta['machine']})`",
-        f"- **Logical CPUs:** `{meta['cpuCount']}` | **CPU Pinning Active (`taskset`):** `{meta['tasksetActive']}`",
+        f"- **Logical CPUs:** `{meta['cpuCount']}` | **Server Pinning (`taskset`):** `{meta['tasksetActive']}` | **Client Pinning:** `{meta.get('clientPinning', 'none')}`",
         f"- **Runs per target:** `{meta['runs']}` (reporting median)",
         f"- **Test 1 (1 vCPU):** Ramp-up `{meta['test1RampSec']}s` + Steady-state `{meta['test1SteadySec']}s`, concurrency `{meta['test1Concurrency']}`",
-        f"- **Test 2 (2 vCPU):** Duration `{meta['test2DurationSec']}s`, hash concurrency `{meta['test2HashConcurrency']}`, `/healthz` interval `{meta['probeIntervalMs']}ms`, PBKDF2-HMAC-SHA256 `20,000` iters",
+        f"- **Test 2 (2 vCPU):** Duration `{meta['test2DurationSec']}s`, hash concurrency `{meta['test2HashConcurrency']}`, `/healthz` interval `{meta['probeIntervalMs']}ms`, PBKDF2-HMAC-SHA256 `20,000` iters (`sha2` with `asm` enabled for Rust crates)",
         "",
         "## Test 1 — JSON API (`1 vCPU`, Ramp-up + Steady-state)",
         "",
@@ -709,13 +1064,48 @@ def generate_report(data: dict[str, Any]) -> str:
             f"{row['healthzMaxMs']:.2f} | {row['peakRssMib']:.1f} | {row['errors']} |"
         )
 
+    diagnostics = data.get("diagnostics", [])
+    if diagnostics:
+        lines.extend(
+            [
+                "",
+                "## Dip & Root-Cause Analysis (Test 1 Steady-State `< 85%` Median RPS)",
+                "",
+                "| Target | Run | Dip Seconds | Est. Period (s) | Normal → Dip RPS | Normal → Dip p50 (ms) | Normal → Dip p99 (ms) | Steal % (N→D) | Server CPU % (N→D) | Cgroup Throttle ms (N→D) | Nonvol Ctxt (N→D) | Diagnosis |",
+                "| --- | ---: | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for d in diagnostics:
+            n = d["normal"]
+            dp = d["dip"]
+            if not dp:
+                lines.append(
+                    f"| {d['id']} | {d['run']} | none | - | {fmt_opt(n['rps'])} | {fmt_opt(n['p50Ms'])} | {fmt_opt(n['p99Ms'])} | "
+                    f"{fmt_opt(n['hostStealPct'])} | {fmt_opt(n['serverCpuPct'])} | {fmt_opt(n['cgThrottledMs'])} | {fmt_opt(n['nonvolCtxt'])} | `{d['diagnosis']}` |"
+                )
+            else:
+                dip_sec_str = ",".join(str(s) for s in d["dipSeconds"][:12]) + ("…" if len(d["dipSeconds"]) > 12 else "")
+                period_str = f"{d['estPeriodSec']:.1f}" if d["estPeriodSec"] is not None else "-"
+                lines.append(
+                    f"| {d['id']} | {d['run']} | `{dip_sec_str}` | {period_str} | "
+                    f"{fmt_opt(n['rps'])}→{fmt_opt(dp['rps'])} | "
+                    f"{fmt_opt(n['p50Ms'])}→{fmt_opt(dp['p50Ms'])} | "
+                    f"{fmt_opt(n['p99Ms'])}→{fmt_opt(dp['p99Ms'])} | "
+                    f"{fmt_opt(n['hostStealPct'])}→{fmt_opt(dp['hostStealPct'])} | "
+                    f"{fmt_opt(n['serverCpuPct'])}→{fmt_opt(dp['serverCpuPct'])} | "
+                    f"{fmt_opt(n['cgThrottledMs'])}→{fmt_opt(dp['cgThrottledMs'])} | "
+                    f"{fmt_opt(n['nonvolCtxt'])}→{fmt_opt(dp['nonvolCtxt'])} | `{d['diagnosis']}` |"
+                )
+
     lines.extend(
         [
             "",
             "## Notes",
             "",
             "- All servers enforce identical behavior: routing with path/query params, bounded 1 MiB body limit, strict JSON validation, security headers (`x-content-type-options`, `x-frame-options`, `referrer-policy`), masked error responses, and disabled access logging.",
-            "- On Linux with `taskset`, Test 1 pins the server to CPU `0` and Test 2 pins the server to CPUs `0,1`.",
+            "- On Linux with `taskset`, Test 1 pins the server to CPU `0` (and pins the Python load generator to CPU `1` when `>= 2` CPUs exist to avoid client/server contention). Test 2 pins the server to CPUs `0,1`.",
+            "- `skein` leaves `SKEIN_NATIVE_THREADS` unset to test the CPU/cgroup-aware default `max(1, cpus - 1)` in `libskein_runtime`. `skein-rt2` explicitly overrides `SKEIN_NATIVE_THREADS=2` in Test 2 to compare against reserving 1 CPU for the Dart event loop.",
+            "- Both `skein_hash/native` and `benchmarks/servers/rust_axum` enable `sha2 = { version = \"0.10\", features = [\"asm\"] }` for hardware-accelerated SHA-256.",
             "- If run on Google Colab (shared 2 vCPU VM), treat numbers as reproducible baselines rather than dedicated-hardware claims.",
         ]
     )
@@ -743,56 +1133,67 @@ def main() -> int:
         return 1
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    cpu_count = os.cpu_count() or 1
     taskset_active = bool(shutil.which("taskset") and platform.system() == "Linux")
+    client_pinning = "none"
 
     test1_results: list[dict[str, Any]] = []
     if not args.skip_test1:
-        for spec in test1_targets:
-            print(f"\n=== Test 1 (1 vCPU): {spec.label} ===", flush=True)
-            runs_data = []
-            cold_starts = []
-            idle_rsses = []
-            for r in range(args.runs):
-                proc, port, cold_ms, idle_rss = start_server(spec, "0", spec.env_1c)
-                try:
-                    res = run_test1_once(
-                        port, proc.pid, args.test1_ramp, args.test1_steady, args.test1_concurrency
+        prev_aff = None
+        if platform.system() == "Linux" and cpu_count >= 2:
+            prev_aff = set_client_affinity({1})
+            if prev_aff is not None:
+                client_pinning = "cpu=1 (server=cpu=0)"
+                print("[pin] Test 1 client pinned to CPU 1 (server on CPU 0)", flush=True)
+        try:
+            for spec in test1_targets:
+                print(f"\n=== Test 1 (1 vCPU): {spec.label} ===", flush=True)
+                runs_data = []
+                cold_starts = []
+                idle_rsses = []
+                for r in range(args.runs):
+                    proc, port, cold_ms, idle_rss = start_server(spec, "0", spec.env_1c)
+                    try:
+                        res = run_test1_once(
+                            port, proc.pid, args.test1_ramp, args.test1_steady, args.test1_concurrency
+                        )
+                    finally:
+                        stop_server(proc)
+                    cold_starts.append(cold_ms)
+                    idle_rsses.append(idle_rss)
+                    runs_data.append(res)
+                    print(
+                        f"  run {r + 1}/{args.runs}: cold={cold_ms:.1f}ms "
+                        f"ramp={res['ramp']['rps']}rps steady={res['steady']['rps']}rps "
+                        f"p95={res['steady']['p95Ms']}ms p99={res['steady']['p99Ms']}ms "
+                        f"peakRSS={res['peakRssMib']}MiB",
+                        flush=True,
                     )
-                finally:
-                    stop_server(proc)
-                cold_starts.append(cold_ms)
-                idle_rsses.append(idle_rss)
-                runs_data.append(res)
-                print(
-                    f"  run {r + 1}/{args.runs}: cold={cold_ms:.1f}ms "
-                    f"ramp={res['ramp']['rps']}rps steady={res['steady']['rps']}rps "
-                    f"p95={res['steady']['p95Ms']}ms p99={res['steady']['p99Ms']}ms "
-                    f"peakRSS={res['peakRssMib']}MiB",
-                    flush=True,
+                bin_mib = (
+                    round(spec.binary_path.stat().st_size / (1024 * 1024), 2)
+                    if spec.binary_path and spec.binary_path.exists()
+                    else None
                 )
-            bin_mib = (
-                round(spec.binary_path.stat().st_size / (1024 * 1024), 2)
-                if spec.binary_path and spec.binary_path.exists()
-                else None
-            )
-            test1_results.append(
-                {
-                    "id": spec.id,
-                    "label": spec.label,
-                    "runtime": spec.runtime,
-                    "binaryMib": bin_mib,
-                    "coldStartMs": med(cold_starts),
-                    "idleRssMib": med(idle_rsses),
-                    "peakRssMib": med([x["peakRssMib"] for x in runs_data]),
-                    "rampRps": med([x["ramp"]["rps"] for x in runs_data]),
-                    "steadyRps": med([x["steady"]["rps"] for x in runs_data]),
-                    "steadyP50Ms": med([x["steady"]["p50Ms"] for x in runs_data]),
-                    "steadyP95Ms": med([x["steady"]["p95Ms"] for x in runs_data]),
-                    "steadyP99Ms": med([x["steady"]["p99Ms"] for x in runs_data]),
-                    "errors": sum(x["ramp"]["errors"] + x["steady"]["errors"] for x in runs_data),
-                    "runs": runs_data,
-                }
-            )
+                test1_results.append(
+                    {
+                        "id": spec.id,
+                        "label": spec.label,
+                        "runtime": spec.runtime,
+                        "binaryMib": bin_mib,
+                        "coldStartMs": med(cold_starts),
+                        "idleRssMib": med(idle_rsses),
+                        "peakRssMib": med([x["peakRssMib"] for x in runs_data]),
+                        "rampRps": med([x["ramp"]["rps"] for x in runs_data]),
+                        "steadyRps": med([x["steady"]["rps"] for x in runs_data]),
+                        "steadyP50Ms": med([x["steady"]["p50Ms"] for x in runs_data]),
+                        "steadyP95Ms": med([x["steady"]["p95Ms"] for x in runs_data]),
+                        "steadyP99Ms": med([x["steady"]["p99Ms"] for x in runs_data]),
+                        "errors": sum(x["ramp"]["errors"] + x["steady"]["errors"] for x in runs_data),
+                        "runs": runs_data,
+                    }
+                )
+        finally:
+            restore_client_affinity(prev_aff)
 
     test2_results: list[dict[str, Any]] = []
     if not args.skip_test2:
@@ -836,14 +1237,16 @@ def main() -> int:
                 }
             )
 
+    diagnostics = analyze_dips(test1_results, args.test1_ramp)
     payload = {
         "meta": {
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "system": platform.system(),
             "release": platform.release(),
             "machine": platform.machine(),
-            "cpuCount": os.cpu_count(),
+            "cpuCount": cpu_count,
             "tasksetActive": taskset_active,
+            "clientPinning": client_pinning,
             "runs": args.runs,
             "test1RampSec": args.test1_ramp,
             "test1SteadySec": args.test1_steady,
@@ -854,6 +1257,7 @@ def main() -> int:
         },
         "test1": test1_results,
         "test2": test2_results,
+        "diagnostics": diagnostics,
     }
 
     json_path = RESULTS_DIR / "results.json"
